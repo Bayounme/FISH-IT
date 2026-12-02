@@ -1888,6 +1888,7 @@ pcall(function()
 	end)
 end)
 
+-- Fungsi latar belakang di luar tab: bgUniversalSkinSpeed
 pcall(function()
 	local TARGET_SPEED = 6
 	local BODY_BLEND_WEIGHT = 0.01
@@ -1991,7 +1992,7 @@ pcall(function()
 			H.setFishingMode("FastReel", v)
 		end)
 		UI.input(body, "Fast Cast (s)", State.FastCastDelay, 26, 0.001, 5, false, function(v) State.FastCastDelay = v end, 3)
-		UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 49, 0.001, 15, false, function(v) State.FastCastDelay = v end, 3)
+		UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 49, 0.001, 15, false, function(v) State.FastCatchDelay = v end, 3)
 		UI.input(body, "Talon Delay (s)", State.LoopDelay, 72, 0.001, 10, false, function(v) State.LoopDelay = v end, 3)
 		return 96
 	end)
