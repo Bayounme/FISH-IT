@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Stats = game:GetService("Stats")
 
 local LocalPlayer = Players.LocalPlayer
@@ -46,6 +47,7 @@ local function cleanupPreviousVersions()
                         for _, child in ipairs(PlayerGui:GetChildren()) do
                                 if child.Name == GUI_NAME
                                         or child.Name == "RAMHubPingFpsBadge"
+                                        or child.Name == "RAMHubCustomCatchNotif"
                                         or string.find(child.Name, "^RAMHub")
                                 then
                                         child:Destroy()
@@ -1187,7 +1189,7 @@ pcall(function()
                 return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
         end
         local function isMove(i)
-                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType.MouseMovement
+                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement
         end
 
         H.trackConn(icon.InputBegan:Connect(function(i)
@@ -2076,15 +2078,484 @@ end)
 
 pcall(function()
         if not PlayerGui then return end
-        local State = H.State
+        local State, R = H.State, H.Remotes
         local savedNotif, savedSkipped, hooked, savedTracks = {}, {}, {}, {}
 
         local PROTECTED = {
-                RAMHubFishItUI = true, RAMHubPingFpsBadge = true, HUD = true, Backpack = true, Inventory = true,
+                RAMHubFishItUI = true, RAMHubPingFpsBadge = true, RAMHubCustomCatchNotif = true,
+                HUD = true, Backpack = true, Inventory = true,
                 TouchGui = true, MirrorTouchGui = true, TopbarStandard = true, TopbarCentered = true,
                 TopbarStandardClipped = true, TopbarCenteredClipped = true,
         }
 
+        -- =========================================================
+        -- CUSTOM COMPACT CATCH BANNER (PENGGANTI SMALL NOTIFICATION)
+        -- =========================================================
+        local CATCH_RARITY_RANK = {
+                common = 1,
+                uncommon = 2,
+                rare = 3,
+                epic = 4,
+                legend = 5,
+                legendary = 5,
+                mitos = 6,
+                mythic = 6,
+                secret = 7,
+                forgotten = 8,
+        }
+
+        local CATCH_RARITY_COLORS = {
+                common = Color3.fromRGB(210, 215, 225),
+                uncommon = Color3.fromRGB(110, 235, 130),
+                rare = Color3.fromRGB(90, 190, 255),
+                epic = Color3.fromRGB(195, 115, 255),
+                legend = Color3.fromRGB(255, 210, 65),
+                legendary = Color3.fromRGB(255, 210, 65),
+                mitos = Color3.fromRGB(255, 80, 90),
+                mythic = Color3.fromRGB(255, 80, 90),
+                secret = Color3.fromRGB(65, 255, 230),
+                forgotten = Color3.fromRGB(255, 140, 230),
+        }
+
+        local CATCH_MUTATION_COLORS = {
+                gold = Color3.fromRGB(255, 215, 60),
+                golden = Color3.fromRGB(255, 215, 60),
+                shiny = Color3.fromRGB(255, 250, 175),
+                albino = Color3.fromRGB(245, 248, 255),
+                frozen = Color3.fromRGB(125, 225, 255),
+                ice = Color3.fromRGB(125, 225, 255),
+                fire = Color3.fromRGB(255, 120, 55),
+                magma = Color3.fromRGB(255, 95, 45),
+                lava = Color3.fromRGB(255, 95, 45),
+                dark = Color3.fromRGB(155, 120, 255),
+                shadow = Color3.fromRGB(130, 110, 210),
+                void = Color3.fromRGB(170, 75, 255),
+                galaxy = Color3.fromRGB(130, 150, 255),
+                cosmic = Color3.fromRGB(150, 130, 255),
+                radioactive = Color3.fromRGB(120, 255, 95),
+                toxic = Color3.fromRGB(120, 255, 95),
+                corrupt = Color3.fromRGB(255, 75, 145),
+                corrupted = Color3.fromRGB(255, 75, 145),
+                bloodmoon = Color3.fromRGB(255, 65, 75),
+                blood = Color3.fromRGB(255, 65, 75),
+                crystalized = Color3.fromRGB(130, 255, 235),
+                crystal = Color3.fromRGB(130, 255, 235),
+                diamond = Color3.fromRGB(115, 235, 255),
+                aurora = Color3.fromRGB(95, 255, 205),
+                abyssal = Color3.fromRGB(85, 115, 235),
+                glitch = Color3.fromRGB(255, 85, 220),
+                holographic = Color3.fromRGB(145, 235, 255),
+                lightning = Color3.fromRGB(255, 240, 95),
+                midnight = Color3.fromRGB(115, 100, 225),
+                solar = Color3.fromRGB(255, 175, 55),
+        }
+
+        local function parseCatchRarityRank(rarityStr)
+                if not rarityStr then return 2 end
+                local lower = string.lower(tostring(rarityStr))
+                for key, rank in pairs(CATCH_RARITY_RANK) do
+                        if string.find(lower, key, 1, true) then
+                                return rank
+                        end
+                end
+                local numStr = string.match(lower, "1%s+in%s+([%d%.]+)")
+                if numStr then
+                        local n = tonumber(numStr) or 0
+                        if string.find(lower, "m", 1, true) or n >= 100000 then
+                                return 6
+                        elseif string.find(lower, "k", 1, true) or n >= 10000 then
+                                return 5
+                        elseif n >= 500 then
+                                return 3
+                        end
+                end
+                return 2
+        end
+
+        local function getCatchRarityColor(rarityStr)
+                if not rarityStr or tostring(rarityStr) == "" then
+                        return CATCH_RARITY_COLORS.uncommon
+                end
+                local lower = string.lower(tostring(rarityStr))
+                for key, color in pairs(CATCH_RARITY_COLORS) do
+                        if string.find(lower, key, 1, true) then
+                                return color
+                        end
+                end
+                local rank = parseCatchRarityRank(rarityStr)
+                if rank >= 7 then return CATCH_RARITY_COLORS.secret end
+                if rank >= 6 then return CATCH_RARITY_COLORS.mitos end
+                if rank >= 5 then return CATCH_RARITY_COLORS.legend end
+                if rank >= 3 then return CATCH_RARITY_COLORS.rare end
+                return CATCH_RARITY_COLORS.uncommon
+        end
+
+        local function detectCatchMutation(rawText, explicitMutation)
+                if explicitMutation and tostring(explicitMutation) ~= "" then
+                        local mLower = string.lower(tostring(explicitMutation))
+                        for key, col in pairs(CATCH_MUTATION_COLORS) do
+                                if string.find(mLower, key, 1, true) then
+                                        return tostring(explicitMutation), col
+                                end
+                        end
+                        return tostring(explicitMutation), Color3.fromRGB(255, 190, 95)
+                end
+
+                if rawText and tostring(rawText) ~= "" then
+                        local tLower = string.lower(tostring(rawText))
+                        for key, col in pairs(CATCH_MUTATION_COLORS) do
+                                if string.find(tLower, "%f[%a]" .. key .. "%f[%A]") then
+                                        return key, col
+                                end
+                        end
+                end
+
+                return nil, nil
+        end
+
+        local function getMapFishIconData()
+                local smallNotif = PlayerGui:FindFirstChild("Small Notification")
+                local display = smallNotif and smallNotif:FindFirstChild("Display")
+                local vectorFrame = display and display:FindFirstChild("VectorFrame")
+                local vectorImg = vectorFrame and vectorFrame:FindFirstChild("Vector")
+                if vectorImg and vectorImg:IsA("ImageLabel") and vectorImg.Image ~= "" then
+                        return {
+                                Image = vectorImg.Image,
+                                ImageColor3 = vectorImg.ImageColor3,
+                                ImageRectOffset = vectorImg.ImageRectOffset,
+                                ImageRectSize = vectorImg.ImageRectSize,
+                                ScaleType = vectorImg.ScaleType,
+                        }
+                end
+                return nil
+        end
+
+        local customCatchGui = Instance.new("ScreenGui")
+        customCatchGui.Name = "RAMHubCustomCatchNotif"
+        customCatchGui.ResetOnSpawn = false
+        customCatchGui.IgnoreGuiInset = true
+        customCatchGui.DisplayOrder = 999
+        customCatchGui.Enabled = State.RemoveObtainedNotif
+        customCatchGui.Parent = PlayerGui
+
+        local CATCH_MAX_SLOTS = 2
+        local CATCH_SLOT_HEIGHT = 24
+        local CATCH_SLOT_GAP = 4
+        local CATCH_ICON_SIZE = 17
+        local CATCH_FONT_SIZE = 11
+
+        local catchStackHolder = Instance.new("Frame")
+        catchStackHolder.Name = "StackHolder"
+        catchStackHolder.AnchorPoint = Vector2.new(0.5, 0)
+        catchStackHolder.Position = UDim2.new(0.5, 0, 0.36, 0)
+        catchStackHolder.Size = UDim2.new(0, 290, 0, (CATCH_SLOT_HEIGHT + CATCH_SLOT_GAP) * CATCH_MAX_SLOTS + 12)
+        catchStackHolder.BackgroundTransparency = 1
+        catchStackHolder.Parent = customCatchGui
+
+        local activeCatchBanners = {}
+
+        local function clearCatchBanners()
+                for i = #activeCatchBanners, 1, -1 do
+                        local entry = activeCatchBanners[i]
+                        table.remove(activeCatchBanners, i)
+                        if entry and entry.frame then
+                                pcall(function() entry.frame:Destroy() end)
+                        end
+                end
+        end
+
+        local function updateCatchBannerPositions()
+                for index, item in ipairs(activeCatchBanners) do
+                        local targetY = (index - 1) * (CATCH_SLOT_HEIGHT + CATCH_SLOT_GAP)
+                        pcall(function()
+                                TweenService:Create(
+                                        item.frame,
+                                        TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                                        { Position = UDim2.new(0.5, 0, 0, targetY) }
+                                ):Play()
+                        end)
+                end
+        end
+
+        local function removeCatchBanner(targetEntry)
+                for i, entry in ipairs(activeCatchBanners) do
+                        if entry == targetEntry then
+                                table.remove(activeCatchBanners, i)
+                                break
+                        end
+                end
+                if targetEntry and targetEntry.frame and targetEntry.frame.Parent then
+                        pcall(function()
+                                local fadeOut = TweenService:Create(
+                                        targetEntry.frame,
+                                        TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                                        {
+                                                BackgroundTransparency = 1,
+                                                Position = targetEntry.frame.Position + UDim2.new(0, 0, 0, 6),
+                                        }
+                                )
+                                TweenService:Create(targetEntry.stroke, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+                                TweenService:Create(targetEntry.label, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
+                                if targetEntry.iconImg then
+                                        TweenService:Create(targetEntry.iconImg, TweenInfo.new(0.2), { ImageTransparency = 1 }):Play()
+                                end
+                                fadeOut:Play()
+                                fadeOut.Completed:Connect(function()
+                                        if targetEntry.frame then
+                                                targetEntry.frame:Destroy()
+                                        end
+                                end)
+                        end)
+                end
+                updateCatchBannerPositions()
+        end
+
+        local function pushCatchBanner(fishName, rarityText, mutationText, customIconData)
+                if not isCurrentRun() or not State.RemoveObtainedNotif then return end
+                if not fishName or fishName == "" then return end
+
+                while #activeCatchBanners >= CATCH_MAX_SLOTS do
+                        removeCatchBanner(activeCatchBanners[#activeCatchBanners])
+                end
+
+                local borderColor = getCatchRarityColor(rarityText)
+                local _, mutColor = detectCatchMutation(fishName, mutationText)
+                local textColor = mutColor or borderColor
+                local hexColor = textColor:ToHex()
+
+                local cleanName = H.trim(string.gsub(tostring(fishName), "%s*%b()", ""))
+                if cleanName == "" then return end
+
+                local iconData = customIconData or getMapFishIconData()
+
+                local pill = Instance.new("Frame")
+                pill.Name = "CatchPill"
+                pill.AnchorPoint = Vector2.new(0.5, 0)
+                pill.Position = UDim2.new(0.5, 0, 0, -10)
+                pill.Size = UDim2.new(0, 190, 0, CATCH_SLOT_HEIGHT)
+                pill.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
+                pill.BackgroundTransparency = 0.25
+                pill.BorderSizePixel = 0
+                pill.Parent = catchStackHolder
+
+                local corner = Instance.new("UICorner")
+                corner.CornerRadius = UDim.new(0, 6)
+                corner.Parent = pill
+
+                local stroke = Instance.new("UIStroke")
+                stroke.Color = borderColor
+                stroke.Thickness = 1.15
+                stroke.Transparency = 0.1
+                stroke.Parent = pill
+
+                local inner = Instance.new("Frame")
+                inner.Name = "Inner"
+                inner.BackgroundTransparency = 1
+                inner.Size = UDim2.new(1, -12, 1, 0)
+                inner.Position = UDim2.new(0, 6, 0, 0)
+                inner.Parent = pill
+
+                local listLayout = Instance.new("UIListLayout")
+                listLayout.FillDirection = Enum.FillDirection.Horizontal
+                listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+                listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+                listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+                listLayout.Padding = UDim.new(0, 4)
+                listLayout.Parent = inner
+
+                local label = Instance.new("TextLabel")
+                label.Name = "Title"
+                label.BackgroundTransparency = 1
+                label.AutomaticSize = Enum.AutomaticSize.X
+                label.Size = UDim2.new(0, 0, 1, 0)
+                label.Font = Enum.Font.GothamBold
+                label.TextSize = CATCH_FONT_SIZE
+                label.RichText = true
+                label.TextColor3 = Color3.fromRGB(245, 245, 245)
+                label.TextStrokeTransparency = 0.45
+                label.Text = string.format('You got: <font color="#%s">%s</font>', hexColor, cleanName)
+                label.LayoutOrder = 1
+                label.Parent = inner
+
+                local iconImg = Instance.new("ImageLabel")
+                iconImg.Name = "FishIcon"
+                iconImg.BackgroundTransparency = 1
+                iconImg.Size = UDim2.new(0, CATCH_ICON_SIZE, 0, CATCH_ICON_SIZE)
+                iconImg.ScaleType = Enum.ScaleType.Fit
+                iconImg.LayoutOrder = 2
+                iconImg.Parent = inner
+
+                if iconData then
+                        iconImg.Image = iconData.Image
+                        iconImg.ImageColor3 = iconData.ImageColor3 or Color3.new(1, 1, 1)
+                        iconImg.ImageRectOffset = iconData.ImageRectOffset or Vector2.zero
+                        iconImg.ImageRectSize = iconData.ImageRectSize or Vector2.zero
+                else
+                        iconImg.Visible = false
+                end
+
+                task.spawn(function()
+                        for _ = 1, 3 do
+                                if not isCurrentRun() then return end
+                                RunService.Heartbeat:Wait()
+                        end
+                        if not (pill and pill.Parent) then return end
+
+                        local latestIcon = customIconData or getMapFishIconData()
+                        if latestIcon and iconImg and iconImg.Parent then
+                                iconImg.Image = latestIcon.Image
+                                iconImg.ImageColor3 = latestIcon.ImageColor3 or Color3.new(1, 1, 1)
+                                iconImg.ImageRectOffset = latestIcon.ImageRectOffset or Vector2.zero
+                                iconImg.ImageRectSize = latestIcon.ImageRectSize or Vector2.zero
+                                iconImg.Visible = true
+                        end
+
+                        local contentWidth = listLayout.AbsoluteContentSize.X
+                        if contentWidth > 0 then
+                                pill.Size = UDim2.new(0, math.clamp(contentWidth + 16, 130, 280), 0, CATCH_SLOT_HEIGHT)
+                        end
+                end)
+
+                local entry = {
+                        frame = pill,
+                        stroke = stroke,
+                        label = label,
+                        iconImg = iconImg,
+                }
+
+                table.insert(activeCatchBanners, 1, entry)
+                updateCatchBannerPositions()
+
+                task.delay(3.5, function()
+                        if isCurrentRun() then
+                                removeCatchBanner(entry)
+                        end
+                end)
+        end
+
+        local hookedItemLabels = {}
+        local lastBannerKey, lastBannerClock = "", 0
+
+        local function triggerBannerDedup(rawName, rarityStr, mutStr)
+                local now = os.clock()
+                local key = tostring(rawName)
+                if key == lastBannerKey and (now - lastBannerClock) < 0.25 then
+                        return
+                end
+                lastBannerKey = key
+                lastBannerClock = now
+                task.defer(function()
+                        pushCatchBanner(rawName, rarityStr, mutStr, getMapFishIconData())
+                end)
+        end
+
+        local function hideSmallNotif()
+                local sn = PlayerGui:FindFirstChild("Small Notification")
+                if not sn then return end
+                -- Biarkan ScreenGui Enabled=true agar game tetap mengupdate ItemName, Rarity, & Vector icon
+                if sn:IsA("ScreenGui") and not sn.Enabled then
+                        sn.Enabled = true
+                end
+                local disp = sn:FindFirstChild("Display")
+                if disp and disp:IsA("GuiObject") then
+                        if savedNotif[disp] == nil then savedNotif[disp] = disp.Visible end
+                        if disp.Visible then disp.Visible = false end
+                end
+        end
+
+        local function restoreSmallNotif()
+                for inst, prev in pairs(savedNotif) do
+                        if inst and inst.Parent then
+                                pcall(function()
+                                        if inst:IsA("ScreenGui") then inst.Enabled = prev
+                                        elseif inst:IsA("GuiObject") then inst.Visible = prev end
+                                end)
+                        end
+                end
+                table.clear(savedNotif)
+        end
+
+        function H.syncRemoveNotif(enabled)
+                State.RemoveObtainedNotif = (enabled == true)
+                if customCatchGui then
+                        customCatchGui.Enabled = State.RemoveObtainedNotif
+                end
+                if State.RemoveObtainedNotif then
+                        hideSmallNotif()
+                else
+                        clearCatchBanners()
+                        restoreSmallNotif()
+                end
+        end
+
+        local function hookSmallNotif()
+                local sn = PlayerGui:FindFirstChild("Small Notification")
+                if not sn then return end
+                if State.RemoveObtainedNotif then hideSmallNotif() end
+
+                local disp = sn:FindFirstChild("Display")
+                if disp and disp:IsA("GuiObject") and not hooked[disp] then
+                        hooked[disp] = true
+                        H.trackConn(disp:GetPropertyChangedSignal("Visible"):Connect(function()
+                                if State.RemoveObtainedNotif and disp.Visible then
+                                        disp.Visible = false
+                                end
+                        end))
+                end
+
+                local container = disp and disp:FindFirstChild("Container")
+                local itemNameLbl = container and container:FindFirstChild("ItemName")
+                local rarityLbl = container and container:FindFirstChild("Rarity")
+
+                if itemNameLbl and itemNameLbl:IsA("TextLabel") and not hookedItemLabels[itemNameLbl] then
+                        hookedItemLabels[itemNameLbl] = true
+                        H.trackConn(itemNameLbl:GetPropertyChangedSignal("Text"):Connect(function()
+                                if not isCurrentRun() or not State.RemoveObtainedNotif then return end
+                                local rawName = itemNameLbl.Text
+                                if rawName ~= "" then
+                                        local rarityStr = (rarityLbl and rarityLbl:IsA("TextLabel")) and rarityLbl.Text or nil
+                                        triggerBannerDedup(rawName, rarityStr, nil)
+                                end
+                        end))
+                end
+        end
+
+        local function hookCatchRemoteEvent(rem)
+                if not (rem and rem:IsA("RemoteEvent")) then return end
+                H.trackConn(rem.OnClientEvent:Connect(function(...)
+                        if not isCurrentRun() or not State.RemoveObtainedNotif then return end
+                        local args = { ... }
+                        local foundName, foundRarity, foundMut
+                        for _, v in ipairs(args) do
+                                if typeof(v) == "table" then
+                                        for k, val in pairs(v) do
+                                                local lk = string.lower(tostring(k))
+                                                if not foundName and (string.find(lk, "name", 1, true) or string.find(lk, "fish", 1, true) or string.find(lk, "item", 1, true)) and typeof(val) == "string" then
+                                                        foundName = val
+                                                elseif not foundRarity and (string.find(lk, "rar", 1, true) or string.find(lk, "tier", 1, true) or string.find(lk, "chance", 1, true) or string.find(lk, "odd", 1, true)) then
+                                                        foundRarity = tostring(val)
+                                                elseif not foundMut and (string.find(lk, "mut", 1, true) or string.find(lk, "var", 1, true)) and val ~= nil then
+                                                        foundMut = tostring(val)
+                                                end
+                                        end
+                                elseif typeof(v) == "string" and not foundName and #v > 1 and not string.find(v, "^1%s+in%s+") then
+                                        foundName = v
+                                elseif typeof(v) == "string" and string.find(v, "^1%s+in%s+") then
+                                        foundRarity = v
+                                end
+                        end
+                        if foundName then
+                                triggerBannerDedup(foundName, foundRarity, foundMut)
+                        end
+                end))
+        end
+
+        hookCatchRemoteEvent(R.ObtainedNotif)
+        hookCatchRemoteEvent(R.FishCaught)
+
+        -- =========================================================
+        -- SKIP CUTSCENE, HIDE FISHING ANIM, PING/FPS, ANTI-AFK
+        -- =========================================================
         local function isCutsceneGui(gui)
                 if not gui or not gui:IsA("ScreenGui") or PROTECTED[gui.Name] then return false end
                 local l = string.lower(gui.Name)
@@ -2122,55 +2593,12 @@ pcall(function()
                 end
         end
 
-        local function hideSmallNotif()
-                local sn = PlayerGui:FindFirstChild("Small Notification")
-                if not sn then return end
-                if sn:IsA("ScreenGui") then
-                        if savedNotif[sn] == nil then savedNotif[sn] = sn.Enabled end
-                        if sn.Enabled then sn.Enabled = false end
-                end
-                local disp = sn:FindFirstChild("Display", true)
-                if disp and disp:IsA("GuiObject") then
-                        if savedNotif[disp] == nil then savedNotif[disp] = disp.Visible end
-                        if disp.Visible then disp.Visible = false end
-                end
-        end
-
-        local function restoreSmallNotif()
-                for inst, prev in pairs(savedNotif) do
-                        if inst and inst.Parent then
-                                pcall(function()
-                                        if inst:IsA("ScreenGui") then inst.Enabled = prev
-                                        elseif inst:IsA("GuiObject") then inst.Visible = prev end
-                                end)
-                        end
-                end
-                table.clear(savedNotif)
-        end
-
-        function H.syncRemoveNotif(enabled)
-                State.RemoveObtainedNotif = enabled
-                if enabled then hideSmallNotif() else restoreSmallNotif() end
-        end
-
-        local function hookSmallNotif()
-                local sn = PlayerGui:FindFirstChild("Small Notification")
-                if not sn then return end
-                if State.RemoveObtainedNotif then hideSmallNotif() end
-                if sn:IsA("ScreenGui") then
-                        H.trackConn(sn:GetPropertyChangedSignal("Enabled"):Connect(function()
-                                if State.RemoveObtainedNotif and sn.Enabled then hideSmallNotif() end
-                        end))
-                end
-        end
-
         pcall(hookSmallNotif)
         for _, child in ipairs(PlayerGui:GetChildren()) do bindCutscene(child) end
         H.trackConn(PlayerGui.ChildAdded:Connect(function(child)
                 if not isCurrentRun() then return end
                 if child.Name == "Small Notification" then
-                        hookSmallNotif()
-                        if State.RemoveObtainedNotif then hideSmallNotif() end
+                        task.defer(hookSmallNotif)
                 end
                 bindCutscene(child)
                 if child:IsA("ScreenGui") and child.Enabled then skipGui(child) end
@@ -2276,6 +2704,8 @@ pcall(function()
 
         table.insert(H.onShutdown, function()
                 H.syncRemoveNotif(false)
+                clearCatchBanners()
+                pcall(function() if customCatchGui then customCatchGui:Destroy() end end)
                 H.syncSkipCutscene(false)
                 H.syncHideAnim(false)
                 H.syncPingFps(false)
@@ -2616,7 +3046,7 @@ pcall(function()
                 function(body)
                         UI.toggle(body, "Hide Catch Notif", 0, State.RemoveObtainedNotif, function(v)
                                 H.syncRemoveNotif(v)
-                                State.Status = v and "Catch Notif Hidden" or "Catch Notif Restored"
+                                State.Status = v and "Catch Banner: ON" or "Catch Banner: OFF"
                         end)
                         UI.toggle(body, "Skip Cutscane", 25, State.SkipCutscene, function(v)
                                 H.syncSkipCutscene(v)
