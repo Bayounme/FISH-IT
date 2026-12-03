@@ -177,6 +177,63 @@ H.RarityOptions = {
         { tier = 7, label = "T7: SECRET" },
 }
 
+H.CleanMutations = {
+        "Shiny",
+        "1x1x1x1",
+        "1x1x1x1 Rage",
+        "8-Bit",
+        "Abyssal",
+        "Albino",
+        "Arctic Frost",
+        "Aurora",
+        "Bewitched",
+        "Binary",
+        "Birthday",
+        "Bloodmoon",
+        "Blueprint",
+        "Carrot",
+        "Cave Crystal",
+        "Color Burn",
+        "Corrupt",
+        "Cosmic",
+        "Crystalized",
+        "Cupid",
+        "Disco",
+        "Duskbreaker",
+        "Elemental",
+        "Equinox",
+        "Fairy Dust",
+        "Festive",
+        "Fire",
+        "Frozen",
+        "Galaxy",
+        "Gemstone",
+        "Ghost",
+        "Glitch",
+        "Gold",
+        "Haunted",
+        "Heartbreaker",
+        "Holographic",
+        "Invasion",
+        "Lava",
+        "Leviathan Rage",
+        "Lightning",
+        "Midnight",
+        "Moon Fragment",
+        "Noob",
+        "Pastel",
+        "Purple Bloodmoon",
+        "Radioactive",
+        "Sandy",
+        "Shark",
+        "Snow",
+        "Solar",
+        "Sparkletime",
+        "Stone",
+        "Strawberry",
+        "Water Impact",
+}
+
 H.MerchantCatalogMap = {
         ["fluorescent rod"] = { id = 1, price = 685000 },
         ["hazmat rod"] = { id = 2, price = 1380000 },
@@ -249,6 +306,23 @@ table.sort(H.TeleportLocations, function(a, b)
         return string.lower(a.name) < string.lower(b.name)
 end)
 
+H.TeleportEvents = {
+        {
+                name = "Dark Megalodon",
+                keywordMatch = function(low)
+                        return string.find(low, "megalodon", 1, true) and string.find(low, "dark", 1, true)
+                end,
+                fallbackCf = CFrame.new(-2115.86, -0.34, -176.03),
+        },
+        {
+                name = "Megalodon",
+                keywordMatch = function(low)
+                        return string.find(low, "megalodon", 1, true) and not string.find(low, "dark", 1, true)
+                end,
+                fallbackCf = CFrame.new(-1191.80, -0.34, 3597.50),
+        },
+}
+
 H.State = {
         AutoFish = false,
         FastReel = false,
@@ -259,6 +333,12 @@ H.State = {
         AutoSellByCount = false,
         SellCountTarget = 50,
         SelectedRarityIndex = 1,
+        FavRarityIndex = 1,
+        FavMutationIndex = 1,
+        AutoRarityFav = false,
+        AutoRarityUnfav = false,
+        AutoMutFav = false,
+        AutoMutUnfav = false,
         CastDelay = 0.25,
         CatchDelay = 2.6,
         LoopDelay = 0.03,
@@ -287,6 +367,8 @@ H.State = {
         ShopCharm = H.ShopCharms[1].name,
         SelectedTeleportIndex = 1,
         TeleportSpot = H.TeleportLocations[1].name,
+        SelectedEventIndex = 1,
+        EventSpot = H.TeleportEvents[1].name,
 }
 
 local UI = { Pages = {}, tabOrder = {}, navItems = {}, tabHooks = {}, iconDragging = false }
@@ -1249,6 +1331,8 @@ pcall(function()
                 BuyBait = getNetRemote("RF/PurchaseBait"),
                 BuyCharm = getNetRemote("RF/PurchaseCharm"),
                 BuyMerchant = getNetRemote("RF/PurchaseMarketItem"),
+                FavoriteItem = getNetRemote("RE/FavoriteItem"),
+                FavoriteStateChanged = getNetRemote("RE/FavoriteStateChanged"),
         }
 
         local function markCaught() H.recentCatch = true end
@@ -1465,134 +1549,23 @@ end)
 
 pcall(function()
         local State, R = H.State, H.Remotes
-        local ItemMetaById, metaBuilt = {}, false
         local busy = false
-
-        local function ensureMeta()
-                if metaBuilt then return end
-                metaBuilt = true
-                pcall(function()
-                        local folder = ReplicatedStorage:FindFirstChild("Items")
-                        if not folder then return end
-                        for _, m in ipairs(folder:GetDescendants()) do
-                                if m:IsA("ModuleScript") then
-                                        local ok, d = pcall(require, m)
-                                        if ok and type(d) == "table" and type(d.Data) == "table" then
-                                                local id = tonumber(d.Data.Id)
-                                                if id then
-                                                        ItemMetaById[id] = {
-                                                                name = H.trim(d.Data.Name or m.Name),
-                                                                tier = tonumber(d.Data.Tier),
-                                                                id = id,
-                                                                tradeLocked = d.TradeLocked == true,
-                                                        }
-                                                end
-                                        end
-                                end
-                        end
-                end)
-        end
-
-        local function getProfileData()
-                local ctrl = ReplicatedStorage:FindFirstChild("Controllers")
-                local mod = ctrl and ctrl:FindFirstChild("InventoryController")
-                if mod and mod:IsA("ModuleScript") and type(debug) == "table" and type(debug.getupvalues) == "function" then
-                        local ok, ic = pcall(require, mod)
-                        if ok and type(ic) == "table" then
-                                for _, fnName in ipairs({ "Start", "Init" }) do
-                                        local fn = ic[fnName]
-                                        if type(fn) == "function" then
-                                                local okU, upvs = pcall(debug.getupvalues, fn)
-                                                if okU and type(upvs) == "table" then
-                                                        for _, upv in pairs(upvs) do
-                                                                if type(upv) == "table" and type(upv.Data) == "table" and type(upv.Data.Inventory) == "table" then
-                                                                        return upv.Data
-                                                                end
-                                                        end
-                                                end
-                                        end
-                                end
-                        end
-                end
-                return nil
-        end
-
-        local function collect(targetTier)
-                local pd = getProfileData()
-                local items = pd and pd.Inventory and pd.Inventory.Items
-                if type(items) ~= "table" then return nil end
-                ensureMeta()
-
-                local equipped = {}
-                for _, k in ipairs({ "EquippedId", "EquippedSkinUUID", "EquippedBaitUUID", "EquippedPetUUID" }) do
-                        local v = pd[k]
-                        if type(v) == "string" and v ~= "" then equipped[v] = true end
-                end
-
-                local targets = {}
-                for _, e in pairs(items) do
-                        if type(e) == "table" then
-                                local uuid = tostring(e.UUID or "")
-                                local id = tonumber(e.Id)
-                                if uuid ~= "" and id and e.Favorited ~= true and not equipped[uuid] then
-                                        local meta = ItemMetaById[id]
-                                        if meta and not meta.tradeLocked and (targetTier == nil or meta.tier == targetTier) then
-                                                table.insert(targets, uuid)
-                                        end
-                                end
-                        end
-                end
-                return targets
-        end
-
-        local function sellByRarity(tier, label)
-                if not R.SellItem or not R.SellItem:IsA("RemoteFunction") then
-                        State.Status = "SellItem missing!"
-                        return false, 0
-                end
-                local targets = collect(tier)
-                if not targets then State.Status = "Inventory.Items missing!" return false, 0 end
-                local total = #targets
-                if total == 0 then State.Status = string.format("0 match (%s)", label) return true, 0 end
-
-                local sold, done = 0, 0
-                for _, uuid in ipairs(targets) do
-                        if not isCurrentRun() then break end
-                        task.spawn(function()
-                                local ok, ret = pcall(function() return R.SellItem:InvokeServer(uuid) end)
-                                if ok and ret ~= false then sold = sold + 1 end
-                                done = done + 1
-                        end)
-                end
-
-                local deadline = os.clock() + 0.45
-                while isCurrentRun() and done < total and os.clock() < deadline do
-                        task.wait(0.02)
-                end
-                local final = (sold > 0) and sold or done
-                State.Status = string.format("Sold %d (%s)", final, label)
-                return true, final
-        end
 
         function H.sellNow()
                 if busy then return false, 0 end
                 busy = true
-                local ok, res1, res2 = pcall(function()
-                        local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
-                        if opt and opt.tier ~= nil then
-                                return sellByRarity(opt.tier, opt.label)
-                        end
+                local ok, res = pcall(function()
                         if not R.SellAll or not R.SellAll:IsA("RemoteFunction") then
                                 State.Status = "SellAll missing!"
-                                return false, 0
+                                return false
                         end
                         local okCall = pcall(function() return R.SellAll:InvokeServer() end)
                         State.Status = okCall and "Sold All!" or "Sell Error"
-                        return okCall, 0
+                        return okCall
                 end)
                 busy = false
                 if not ok then return false, 0 end
-                return res1 == true, res2 or 0
+                return res == true, 0
         end
 
         task.spawn(function()
@@ -1616,14 +1589,251 @@ pcall(function()
                         if isCurrentRun() and State.AutoSellByCount and not busy then
                                 pcall(function()
                                         local need = math.max(1, math.floor(tonumber(State.SellCountTarget) or 50))
-                                        local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
-                                        local t = collect(opt and opt.tier or nil)
-                                        if t and #t >= need then
-                                                State.Status = string.format("Count %d/%d -> Selling...", #t, need)
+                                        if (tonumber(State.CaughtCount) or 0) >= need then
+                                                State.Status = string.format("Count %d/%d -> Selling...", tonumber(State.CaughtCount) or 0, need)
                                                 H.sellNow()
                                                 task.wait(1.0)
                                         end
                                 end)
+                        end
+                end
+        end)
+end)
+
+-- Tambahan: Auto Fav / Unfav by Rarity & by Mutated
+pcall(function()
+        local State, R = H.State, H.Remotes
+        local FAV_ITEM_DELAY = 0.3
+        local FAV_LOOP_DELAY = 4.0
+
+        local itemMetaById, metaBuilt = {}, false
+        local favAttempted, unfavAttempted = {}, {}
+        local favBusy = false
+
+        local function ensureFavMeta()
+                if metaBuilt then return end
+                metaBuilt = true
+                pcall(function()
+                        local folder = ReplicatedStorage:FindFirstChild("Items")
+                        if not folder then return end
+                        for _, m in ipairs(folder:GetDescendants()) do
+                                if m:IsA("ModuleScript") then
+                                        local ok, d = pcall(require, m)
+                                        if ok and type(d) == "table" and type(d.Data) == "table" then
+                                                local id = tonumber(d.Data.Id)
+                                                if id then
+                                                        itemMetaById[id] = {
+                                                                name = H.trim(d.Data.Name or m.Name),
+                                                                tier = tonumber(d.Data.Tier),
+                                                                id = id,
+                                                        }
+                                                end
+                                        end
+                                end
+                        end
+                end)
+        end
+
+        function H.getInventoryItems()
+                local ctrl = ReplicatedStorage:FindFirstChild("Controllers")
+                local mod = ctrl and ctrl:FindFirstChild("InventoryController")
+                if mod and mod:IsA("ModuleScript") and type(debug) == "table" and type(debug.getupvalues) == "function" then
+                        local ok, ic = pcall(require, mod)
+                        if ok and type(ic) == "table" then
+                                for _, fnName in ipairs({ "Start", "Init" }) do
+                                        local fn = ic[fnName]
+                                        if type(fn) == "function" then
+                                                local okU, upvs = pcall(debug.getupvalues, fn)
+                                                if okU and type(upvs) == "table" then
+                                                        for _, upv in pairs(upvs) do
+                                                                if type(upv) == "table" and type(upv.Data) == "table" and type(upv.Data.Inventory) == "table" then
+                                                                        return upv.Data.Inventory.Items
+                                                                end
+                                                        end
+                                                end
+                                        end
+                                end
+                        end
+                end
+                return nil
+        end
+
+        function H.buildMutationOptions()
+                local list = { { kind = "all", value = nil, label = "All Mutated" } }
+                local seen = { ["all"] = true }
+
+                local function pushMut(raw)
+                        local clean = H.trim(raw)
+                        if clean == "" then return end
+                        local low = string.lower(clean)
+                        if low == "none" or low == "normal" or low == "default" or seen[low] then return end
+                        seen[low] = true
+                        if low == "shiny" then
+                                table.insert(list, { kind = "shiny", value = "Shiny", label = "Shiny" })
+                        else
+                                table.insert(list, { kind = "variant", value = clean, label = clean })
+                        end
+                end
+
+                for _, name in ipairs(H.CleanMutations or {}) do
+                        pushMut(name)
+                end
+
+                local items = H.getInventoryItems()
+                if type(items) == "table" then
+                        for _, entry in pairs(items) do
+                                if type(entry) == "table" and type(entry.Metadata) == "table" then
+                                        if entry.Metadata.Shiny == true then
+                                                pushMut("Shiny")
+                                        end
+                                        if type(entry.Metadata.VariantId) == "string" then
+                                                pushMut(entry.Metadata.VariantId)
+                                        end
+                                end
+                        end
+                end
+
+                return list
+        end
+
+        H.MutationOptions = H.buildMutationOptions()
+
+        local function matchMutation(entry, mutOpt)
+                if type(entry) ~= "table" or type(entry.Metadata) ~= "table" or not mutOpt then
+                        return false
+                end
+                local md = entry.Metadata
+                local isShiny = (md.Shiny == true)
+                local varId = type(md.VariantId) == "string" and H.trim(md.VariantId) or ""
+                local hasVariant = (varId ~= "" and string.lower(varId) ~= "none" and string.lower(varId) ~= "normal")
+
+                if mutOpt.kind == "all" then
+                        return isShiny or hasVariant
+                elseif mutOpt.kind == "shiny" then
+                        return isShiny
+                elseif mutOpt.kind == "variant" then
+                        return hasVariant and (string.lower(varId) == string.lower(tostring(mutOpt.value or "")))
+                end
+                return false
+        end
+
+        local function waitFavSmooth(sec, checkFn)
+                local target = math.max(0.05, tonumber(sec) or FAV_ITEM_DELAY)
+                local elapsed = 0
+                while isCurrentRun() and elapsed < target do
+                        if checkFn and not checkFn() then
+                                return false
+                        end
+                        elapsed = elapsed + task.wait(math.min(0.05, target - elapsed))
+                end
+                return isCurrentRun() and (not checkFn or checkFn())
+        end
+
+        local function sendFavToggle(uuid, mode, checkFn)
+                local rem = R.FavoriteItem
+                if not rem or uuid == "" then return true end
+                if mode == "fav" then
+                        favAttempted[uuid] = true
+                        unfavAttempted[uuid] = nil
+                else
+                        unfavAttempted[uuid] = true
+                        favAttempted[uuid] = nil
+                end
+
+                local ok = pcall(function()
+                        if rem:IsA("RemoteEvent") then
+                                rem:FireServer(uuid)
+                        elseif rem:IsA("RemoteFunction") then
+                                rem:InvokeServer(uuid)
+                        end
+                end)
+                if ok then
+                        return waitFavSmooth(FAV_ITEM_DELAY, checkFn)
+                end
+                return true
+        end
+
+        local function runRarityPass(rarityOpt)
+                if not (State.AutoRarityFav or State.AutoRarityUnfav) or not R.FavoriteItem then return end
+                local items = H.getInventoryItems()
+                if type(items) ~= "table" then return end
+                ensureFavMeta()
+
+                local targetTier = rarityOpt and rarityOpt.tier or nil
+                for _, entry in pairs(items) do
+                        if not isCurrentRun() then break end
+                        if type(entry) == "table" then
+                                local uuid = tostring(entry.UUID or "")
+                                local id = tonumber(entry.Id)
+                                local isFav = (entry.Favorited == true)
+                                local meta = id and itemMetaById[id] or nil
+
+                                if uuid ~= "" and meta and (targetTier == nil or meta.tier == targetTier) then
+                                        if State.AutoRarityFav and not isFav and not favAttempted[uuid] then
+                                                if not sendFavToggle(uuid, "fav", function() return State.AutoRarityFav end) then
+                                                        break
+                                                end
+                                        elseif State.AutoRarityUnfav and isFav and not unfavAttempted[uuid] then
+                                                if not sendFavToggle(uuid, "unfav", function() return State.AutoRarityUnfav end) then
+                                                        break
+                                                end
+                                        end
+                                end
+                        end
+                end
+        end
+
+        local function runMutationPass(mutOpt)
+                if not (State.AutoMutFav or State.AutoMutUnfav) or not R.FavoriteItem then return end
+                local items = H.getInventoryItems()
+                if type(items) ~= "table" then return end
+
+                for _, entry in pairs(items) do
+                        if not isCurrentRun() then break end
+                        if type(entry) == "table" then
+                                local uuid = tostring(entry.UUID or "")
+                                local isFav = (entry.Favorited == true)
+
+                                if uuid ~= "" and matchMutation(entry, mutOpt) then
+                                        if State.AutoMutFav and not isFav and not favAttempted[uuid] then
+                                                if not sendFavToggle(uuid, "fav", function() return State.AutoMutFav end) then
+                                                        break
+                                                end
+                                        elseif State.AutoMutUnfav and isFav and not unfavAttempted[uuid] then
+                                                if not sendFavToggle(uuid, "unfav", function() return State.AutoMutUnfav end) then
+                                                        break
+                                                end
+                                        end
+                                end
+                        end
+                end
+        end
+
+        if R.FavoriteStateChanged and R.FavoriteStateChanged:IsA("RemoteEvent") then
+                H.trackConn(R.FavoriteStateChanged.OnClientEvent:Connect(function(uuid, favState)
+                        if not isCurrentRun() or not uuid then return end
+                        local cleanUuid = tostring(uuid)
+                        if favState == true then
+                                unfavAttempted[cleanUuid] = nil
+                        elseif favState == false then
+                                favAttempted[cleanUuid] = nil
+                        end
+                end))
+        end
+
+        task.spawn(function()
+                while isCurrentRun() do
+                        waitFavSmooth(FAV_LOOP_DELAY)
+                        if not isCurrentRun() then break end
+                        if not favBusy and (State.AutoRarityFav or State.AutoRarityUnfav or State.AutoMutFav or State.AutoMutUnfav) then
+                                favBusy = true
+                                pcall(function()
+                                        local rarOpt = H.RarityOptions[State.FavRarityIndex] or H.RarityOptions[1]
+                                        local mutOpt = H.MutationOptions[State.FavMutationIndex] or H.MutationOptions[1]
+                                        runRarityPass(rarOpt)
+                                        runMutationPass(mutOpt)
+                                end)
+                                favBusy = false
                         end
                 end
         end)
@@ -1733,46 +1943,134 @@ pcall(function()
         end
 end)
 
--- Modul Teleport Island
+-- Modul Teleport Island & Teleport Event
 pcall(function()
         local State = H.State
         local tpBusy = false
+
+        local function applyCFrameToCharacter(targetCf)
+                local char = LocalPlayer and LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if not (char and hrp) then
+                        State.Status = "TP: Character missing!"
+                        return false
+                end
+
+                local safeCf = targetCf * CFrame.new(0, 3, 0)
+                if hum then
+                        hum.Sit = false
+                end
+                hrp.AssemblyLinearVelocity = Vector3.zero
+                hrp.AssemblyAngularVelocity = Vector3.zero
+                hrp.Anchored = true
+                char:PivotTo(safeCf)
+                task.wait(0.08)
+                hrp.Anchored = false
+                return true
+        end
 
         function H.teleportToLocation(entry)
                 if tpBusy or not entry or not entry.cf then return false end
                 tpBusy = true
 
-                local ok, err = pcall(function()
-                        local char = LocalPlayer and LocalPlayer.Character
-                        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                        local hum = char and char:FindFirstChildOfClass("Humanoid")
-                        if not (char and hrp) then
-                                State.Status = "TP: Character missing!"
-                                return
-                        end
-
-                        local safeCf = entry.cf * CFrame.new(0, 3, 0)
-                        if hum then
-                                hum.Sit = false
-                        end
-                        hrp.AssemblyLinearVelocity = Vector3.zero
-                        hrp.AssemblyAngularVelocity = Vector3.zero
-                        hrp.Anchored = true
-                        char:PivotTo(safeCf)
-                        task.wait(0.08)
-                        hrp.Anchored = false
+                local ok, res = pcall(function()
+                        if not applyCFrameToCharacter(entry.cf) then return false end
                         State.Status = "TP: " .. tostring(entry.name)
+                        return true
                 end)
 
                 task.wait(0.12)
                 tpBusy = false
 
                 if not ok then
-                        warnf("teleport ->", tostring(err))
+                        warnf("teleport ->", tostring(res))
                         State.Status = "TP Error!"
                         return false
                 end
-                return true
+                return res == true
+        end
+
+        local function getInstCFrame(inst)
+                if inst:IsA("BasePart") then
+                        return inst.CFrame
+                elseif inst:IsA("Model") then
+                        local ok, pivot = pcall(function() return inst:GetPivot() end)
+                        if ok then return pivot end
+                elseif inst:IsA("Attachment") then
+                        return inst.WorldCFrame
+                end
+                return nil
+        end
+
+        function H.findActiveEventCFrame(eventCfg)
+                if not eventCfg then return nil, true end
+                local char = LocalPlayer and LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local anchorPos = hrp and hrp.Position or Vector3.zero
+
+                local bestPartCf, bestPartDist = nil, math.huge
+                local bestOtherCf, bestOtherDist = nil, math.huge
+
+                for _, inst in ipairs(workspace:GetDescendants()) do
+                        local low = string.lower(tostring(inst.Name or ""))
+                        if type(eventCfg.keywordMatch) == "function" and eventCfg.keywordMatch(low) then
+                                local cf = getInstCFrame(inst)
+                                if cf then
+                                        local dist = (cf.Position - anchorPos).Magnitude
+                                        if inst:IsA("BasePart") then
+                                                if dist < bestPartDist then
+                                                        bestPartDist = dist
+                                                        bestPartCf = cf
+                                                end
+                                        else
+                                                if dist < bestOtherDist then
+                                                        bestOtherDist = dist
+                                                        bestOtherCf = cf
+                                                end
+                                        end
+                                end
+                        end
+                end
+
+                if bestPartCf then
+                        return bestPartCf, false
+                elseif bestOtherCf then
+                        return bestOtherCf, false
+                end
+                return eventCfg.fallbackCf, true
+        end
+
+        function H.teleportToEvent(eventCfg)
+                if tpBusy or not eventCfg then return false, true end
+                tpBusy = true
+
+                local ok, moved, isFallback = pcall(function()
+                        local targetCf, fallbackUsed = H.findActiveEventCFrame(eventCfg)
+                        if not targetCf then
+                                State.Status = "Event not found!"
+                                return false, fallbackUsed
+                        end
+                        if not applyCFrameToCharacter(targetCf) then
+                                return false, fallbackUsed
+                        end
+                        State.Status = string.format(
+                                "TP %s (%s)",
+                                tostring(eventCfg.name),
+                                fallbackUsed and "Fallback" or "Live"
+                        )
+                        return true, fallbackUsed
+                end)
+
+                task.wait(0.12)
+                tpBusy = false
+
+                if not ok then
+                        warnf("teleport event ->", tostring(moved))
+                        State.Status = "Event TP Error!"
+                        return false, true
+                end
+                return moved == true, isFallback == true
         end
 end)
 
@@ -2105,20 +2403,113 @@ pcall(function()
 end)
 
 pcall(function()
-        H.addCard("favorite", "Favorite Spots & Items", "favorit spot item", true, function(body)
-                local note = Instance.new("TextLabel")
-                note.Size = UDim2.new(1, 0, 0, 28)
-                note.BackgroundTransparency = 1
-                note.Text = "Siap untuk daftar spot mancing & item favorit berikutnya."
-                note.TextColor3 = H.C.MUTED
-                note.Font = Enum.Font.GothamMedium
-                note.TextSize = 9
-                note.TextWrapped = true
-                note.TextXAlignment = Enum.TextXAlignment.Left
-                note.ZIndex = 113
-                note.Parent = body
-                return 30
+        local rarFavCtrl, rarUnfavCtrl
+
+        H.addCard("favorite", "Auto Fav / Unfav by Rarity", "favorite unfavorite rarity tier auto fav", true, function(body)
+                UI.selector(body, H.RarityOptions, "FavRarityIndex", function(opt)
+                        State.Status = "Fav Rarity: " .. tostring(opt.label)
+                end, function(opt)
+                        return "Rarity: " .. tostring(opt.label)
+                end)
+
+                rarFavCtrl = UI.toggle(body, "Auto Favorite Rarity", 25, State.AutoRarityFav, function(v)
+                        State.AutoRarityFav = v
+                        if v and State.AutoRarityUnfav then
+                                State.AutoRarityUnfav = false
+                                if rarUnfavCtrl then rarUnfavCtrl.SetState(false) end
+                        end
+                end)
+
+                rarUnfavCtrl = UI.toggle(body, "Auto Unfavorite Rarity", 50, State.AutoRarityUnfav, function(v)
+                        State.AutoRarityUnfav = v
+                        if v and State.AutoRarityFav then
+                                State.AutoRarityFav = false
+                                if rarFavCtrl then rarFavCtrl.SetState(false) end
+                        end
+                end)
+
+                return 74
+        end, function(c)
+                c.UpdateInner = function()
+                        if not (rarFavCtrl and rarUnfavCtrl) then return end
+                        local bodyFrame = c.Body
+                        local selBox
+                        for _, child in ipairs(bodyFrame:GetChildren()) do
+                                if child:IsA("ScrollingFrame") then
+                                        selBox = child
+                                        break
+                                end
+                        end
+                        if selBox and selBox.Visible then
+                                rarFavCtrl.Button.Position = UDim2.fromOffset(0, 102)
+                                rarUnfavCtrl.Button.Position = UDim2.fromOffset(0, 127)
+                                c.Body.Size = UDim2.new(1, -16, 0, 151)
+                                c.BodyHeight = 151
+                        else
+                                rarFavCtrl.Button.Position = UDim2.fromOffset(0, 25)
+                                rarUnfavCtrl.Button.Position = UDim2.fromOffset(0, 50)
+                                c.Body.Size = UDim2.new(1, -16, 0, 74)
+                                c.BodyHeight = 74
+                        end
+                end
+                c.UpdateInner()
         end)
+
+        local mutFavCtrl, mutUnfavCtrl, mutSelector
+
+        H.addCard("favorite", "Auto Fav / Unfav by Mutated", "favorite unfavorite mutasi mutation shiny variant", true, function(body)
+                mutSelector = UI.selector(body, H.MutationOptions, "FavMutationIndex", function(opt)
+                        State.Status = "Fav Mutasi: " .. tostring(opt.label)
+                end, function(opt)
+                        return "Mutasi: " .. tostring(opt.label)
+                end)
+
+                mutFavCtrl = UI.toggle(body, "Auto Favorite Mutasi", 25, State.AutoMutFav, function(v)
+                        State.AutoMutFav = v
+                        if v and State.AutoMutUnfav then
+                                State.AutoMutUnfav = false
+                                if mutUnfavCtrl then mutUnfavCtrl.SetState(false) end
+                        end
+                end)
+
+                mutUnfavCtrl = UI.toggle(body, "Auto Unfavorite Mutasi", 50, State.AutoMutUnfav, function(v)
+                        State.AutoMutUnfav = v
+                        if v and State.AutoMutFav then
+                                State.AutoMutFav = false
+                                if mutFavCtrl then mutFavCtrl.SetState(false) end
+                        end
+                end)
+
+                return 74
+        end, function(c)
+                c.UpdateInner = function()
+                        if not (mutFavCtrl and mutUnfavCtrl) then return end
+                        if mutSelector and mutSelector.IsOpen() then
+                                mutSelector.ListBox.Visible = true
+                                mutFavCtrl.Button.Position = UDim2.fromOffset(0, 102)
+                                mutUnfavCtrl.Button.Position = UDim2.fromOffset(0, 127)
+                                c.Body.Size = UDim2.new(1, -16, 0, 151)
+                                c.BodyHeight = 151
+                        else
+                                if mutSelector then mutSelector.ListBox.Visible = false end
+                                mutFavCtrl.Button.Position = UDim2.fromOffset(0, 25)
+                                mutUnfavCtrl.Button.Position = UDim2.fromOffset(0, 50)
+                                c.Body.Size = UDim2.new(1, -16, 0, 74)
+                                c.BodyHeight = 74
+                        end
+                end
+                c.UpdateInner()
+        end)
+
+        UI.tabHooks.favorite = function()
+                if type(H.buildMutationOptions) == "function" then
+                        H.MutationOptions = H.buildMutationOptions()
+                        State.FavMutationIndex = math.clamp(State.FavMutationIndex, 1, #H.MutationOptions)
+                        if mutSelector and mutSelector.Rebuild then
+                                mutSelector.Rebuild(H.MutationOptions)
+                        end
+                end
+        end
 end)
 
 pcall(function()
@@ -2200,6 +2591,23 @@ pcall(function()
                         task.wait(0.5)
                 end,
                 "teleport island spot lokasi cframe", true)
+
+        UI.actionCard(UI.Pages.teleport, "Teleport Event", "Teleport Event", H.TeleportEvents, "SelectedEventIndex",
+                function(ev) return ev.name end,
+                function(ev)
+                        State.EventSpot = ev.name
+                        State.Status = "Event Ready: " .. ev.name
+                end,
+                function(chosen, btn)
+                        local ok, isFallback = H.teleportToEvent(chosen)
+                        if ok then
+                                btn.Text = isFallback and "TP Fallback!" or "TP Live!"
+                        else
+                                btn.Text = "TP Fail"
+                        end
+                        task.wait(0.5)
+                end,
+                "teleport event megalodon dark megalodon hunt lautan", true)
 end)
 
 pcall(function()
