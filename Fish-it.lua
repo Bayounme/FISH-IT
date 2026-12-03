@@ -12,243 +12,296 @@ local GUI_NAME = "RAMHubFishItUI"
 local ICON_ASSET_ID = 82229065321568
 
 local function warnf(...)
-	warn("[RAMHub]", ...)
+        warn("[RAMHub]", ...)
 end
 
 -- Pembersih sisa versi/eksekusi sebelumnya secara menyeluruh
 local function cleanupPreviousVersions()
-	local targets = { gEnv, _G }
-	for _, tbl in ipairs(targets) do
-		if type(tbl) == "table" then
-			for _, fnName in ipairs({ "RAMHubShutdown", "RAMHubTestShutdown" }) do
-				if type(tbl[fnName]) == "function" then
-					pcall(tbl[fnName])
-				end
-				tbl[fnName] = nil
-			end
-		end
-	end
+        local targets = { gEnv, _G }
+        for _, tbl in ipairs(targets) do
+                if type(tbl) == "table" then
+                        for _, fnName in ipairs({ "RAMHubShutdown", "RAMHubTestShutdown" }) do
+                                if type(tbl[fnName]) == "function" then
+                                        pcall(tbl[fnName])
+                                end
+                                tbl[fnName] = nil
+                        end
+                end
+        end
 
-	local nextRunId = 1
-	for _, tbl in ipairs(targets) do
-		if type(tbl) == "table" and type(tbl.__RAMHubRunId) == "number" then
-			nextRunId = math.max(nextRunId, tbl.__RAMHubRunId + 1)
-		end
-	end
-	for _, tbl in ipairs(targets) do
-		if type(tbl) == "table" then
-			tbl.__RAMHubRunId = nextRunId
-		end
-	end
+        local nextRunId = 1
+        for _, tbl in ipairs(targets) do
+                if type(tbl) == "table" and type(tbl.__RAMHubRunId) == "number" then
+                        nextRunId = math.max(nextRunId, tbl.__RAMHubRunId + 1)
+                end
+        end
+        for _, tbl in ipairs(targets) do
+                if type(tbl) == "table" then
+                        tbl.__RAMHubRunId = nextRunId
+                end
+        end
 
-	if PlayerGui then
-		pcall(function()
-			for _, child in ipairs(PlayerGui:GetChildren()) do
-				if child.Name == GUI_NAME
-					or child.Name == "RAMHubPingFpsBadge"
-					or string.find(child.Name, "^RAMHub")
-				then
-					child:Destroy()
-				end
-			end
-		end)
-	end
+        if PlayerGui then
+                pcall(function()
+                        for _, child in ipairs(PlayerGui:GetChildren()) do
+                                if child.Name == GUI_NAME
+                                        or child.Name == "RAMHubPingFpsBadge"
+                                        or string.find(child.Name, "^RAMHub")
+                                then
+                                        child:Destroy()
+                                end
+                        end
+                end)
+        end
 
-	return nextRunId
+        return nextRunId
 end
 
 local RUN_ID = cleanupPreviousVersions()
 
 local H = {
-	alive = true,
-	conns = {},
-	cards = {},
-	onShutdown = {},
-	ctrl = {},
-	sessionId = 0,
-	needsSessionReset = false,
-	recentCatch = false,
+        alive = true,
+        conns = {},
+        cards = {},
+        onShutdown = {},
+        ctrl = {},
+        sessionId = 0,
+        needsSessionReset = false,
+        recentCatch = false,
 }
 
 local function isCurrentRun()
-	if not H.alive then return false end
-	for _, tbl in ipairs({ gEnv, _G }) do
-		if type(tbl) == "table" and type(tbl.__RAMHubRunId) == "number" and tbl.__RAMHubRunId ~= RUN_ID then
-			return false
-		end
-	end
-	return true
+        if not H.alive then return false end
+        for _, tbl in ipairs({ gEnv, _G }) do
+                if type(tbl) == "table" and type(tbl.__RAMHubRunId) == "number" and tbl.__RAMHubRunId ~= RUN_ID then
+                        return false
+                end
+        end
+        return true
 end
 
 function H.trackConn(c)
-	if c then table.insert(H.conns, c) end
-	return c
+        if c then table.insert(H.conns, c) end
+        return c
 end
 
 function H.trim(s)
-	return string.gsub(tostring(s or ""), "^%s*(.-)%s*$", "%1")
+        return string.gsub(tostring(s or ""), "^%s*(.-)%s*$", "%1")
 end
 
 function H.fmt(num)
-	local n = tonumber(num) or 0
-	local function f(v, suf)
-		local s = string.format("%.2f", v)
-		s = string.gsub(s, "%.?0+$", "")
-		return s .. suf
-	end
-	if n >= 1000000 then return f(n / 1000000, "M") end
-	if n >= 1000 then return f(n / 1000, "K") end
-	return tostring(math.floor(n))
+        local n = tonumber(num) or 0
+        local function f(v, suf)
+                local s = string.format("%.2f", v)
+                s = string.gsub(s, "%.?0+$", "")
+                return s .. suf
+        end
+        if n >= 1000000 then return f(n / 1000000, "M") end
+        if n >= 1000 then return f(n / 1000, "K") end
+        return tostring(math.floor(n))
 end
 
 H.C = {
-	BG_WINDOW = Color3.fromRGB(13, 18, 28),
-	BG_SIDEBAR = Color3.fromRGB(17, 24, 38),
-	BG_CARD = Color3.fromRGB(24, 33, 51),
-	BG_INPUT = Color3.fromRGB(14, 20, 32),
-	ACCENT = Color3.fromRGB(59, 130, 246),
-	ACCENT_BTN = Color3.fromRGB(37, 99, 235),
-	TEXT = Color3.fromRGB(241, 245, 249),
-	MUTED = Color3.fromRGB(148, 163, 184),
-	BORDER = Color3.fromRGB(43, 58, 86),
+        BG_WINDOW = Color3.fromRGB(13, 18, 28),
+        BG_SIDEBAR = Color3.fromRGB(17, 24, 38),
+        BG_CARD = Color3.fromRGB(24, 33, 51),
+        BG_INPUT = Color3.fromRGB(14, 20, 32),
+        ACCENT = Color3.fromRGB(59, 130, 246),
+        ACCENT_BTN = Color3.fromRGB(37, 99, 235),
+        TEXT = Color3.fromRGB(241, 245, 249),
+        MUTED = Color3.fromRGB(148, 163, 184),
+        BORDER = Color3.fromRGB(43, 58, 86),
 }
 
 H.ShopRods = {
-	{ id = 1, name = "Starter Rod", buyArg = 1, price = 50 },
-	{ id = 2, name = "Luck Rod", buyArg = 2, price = 225 },
-	{ id = 3, name = "Carbon Rod", buyArg = 3, price = 750 },
-	{ id = 4, name = "Grass Rod", buyArg = 4, price = 1500 },
-	{ id = 5, name = "Demascus Rod", buyArg = 5, price = 3000 },
-	{ id = 6, name = "Ice Rod", buyArg = 6, price = 5000 },
-	{ id = 7, name = "Lucky Rod", buyArg = 7, price = 15000 },
-	{ id = 8, name = "Midnight Rod", buyArg = 8, price = 50000 },
-	{ id = 9, name = "Seabreeze Rod", buyArg = 9, price = 95000 },
-	{ id = 10, name = "Eclipse Rod", buyArg = 10, price = 150000 },
-	{ id = 11, name = "Steampunk Rod", buyArg = 11, price = 215000 },
-	{ id = 12, name = "Chrome Rod", buyArg = 12, price = 437000 },
-	{ id = 13, name = "Fluorescent Rod", buyArg = 13, price = 715000 },
-	{ id = 14, name = "Astral Rod", buyArg = 14, price = 1000000 },
-	{ id = 15, name = "Magma Rod", buyArg = 15, price = 1000000 },
-	{ id = 16, name = "Ares Rod", buyArg = 16, price = 3000000 },
-	{ id = 17, name = "Angler Rod", buyArg = 17, price = 8000000 },
-	{ id = 18, name = "Bamboo Rod", buyArg = 18, price = 12000000 },
+        { id = 1, name = "Starter Rod", buyArg = 1, price = 50 },
+        { id = 2, name = "Luck Rod", buyArg = 2, price = 225 },
+        { id = 3, name = "Carbon Rod", buyArg = 3, price = 750 },
+        { id = 4, name = "Grass Rod", buyArg = 4, price = 1500 },
+        { id = 5, name = "Demascus Rod", buyArg = 5, price = 3000 },
+        { id = 6, name = "Ice Rod", buyArg = 6, price = 5000 },
+        { id = 7, name = "Lucky Rod", buyArg = 7, price = 15000 },
+        { id = 8, name = "Midnight Rod", buyArg = 8, price = 50000 },
+        { id = 9, name = "Seabreeze Rod", buyArg = 9, price = 95000 },
+        { id = 10, name = "Eclipse Rod", buyArg = 10, price = 150000 },
+        { id = 11, name = "Steampunk Rod", buyArg = 11, price = 215000 },
+        { id = 12, name = "Chrome Rod", buyArg = 12, price = 437000 },
+        { id = 13, name = "Fluorescent Rod", buyArg = 13, price = 715000 },
+        { id = 14, name = "Astral Rod", buyArg = 14, price = 1000000 },
+        { id = 15, name = "Magma Rod", buyArg = 15, price = 1000000 },
+        { id = 16, name = "Ares Rod", buyArg = 16, price = 3000000 },
+        { id = 17, name = "Angler Rod", buyArg = 17, price = 8000000 },
+        { id = 18, name = "Bamboo Rod", buyArg = 18, price = 12000000 },
 }
 
 H.ShopBaits = {
-	{ name = "Topwater Bait", buyArg = 10, price = 100 },
-	{ name = "Luck Bait", buyArg = 2, price = 1000 },
-	{ name = "Midnight Bait", buyArg = 3, price = 3000 },
-	{ name = "Nature Bait", buyArg = 17, price = 83500 },
-	{ name = "Chroma Bait", buyArg = 6, price = 290000 },
-	{ name = "Dark Matter Bait", buyArg = 8, price = 630000 },
-	{ name = "Corrupt Bait", buyArg = 15, price = 1148484 },
-	{ name = "Aether Bait", buyArg = 16, price = 3700000 },
-	{ name = "Floral Bait", buyArg = 20, price = 4000000 },
-	{ name = "Eldritch Spirit", buyArg = 49, price = 5000000 },
+        { name = "Topwater Bait", buyArg = 10, price = 100 },
+        { name = "Luck Bait", buyArg = 2, price = 1000 },
+        { name = "Midnight Bait", buyArg = 3, price = 3000 },
+        { name = "Nature Bait", buyArg = 17, price = 83500 },
+        { name = "Chroma Bait", buyArg = 6, price = 290000 },
+        { name = "Dark Matter Bait", buyArg = 8, price = 630000 },
+        { name = "Corrupt Bait", buyArg = 15, price = 1148484 },
+        { name = "Aether Bait", buyArg = 16, price = 3700000 },
+        { name = "Floral Bait", buyArg = 20, price = 4000000 },
+        { name = "Eldritch Spirit", buyArg = 49, price = 5000000 },
 }
 
 H.ShopCharms = {
-	{ name = "Clockwork Charm", buyArg = 30, label = "Clockwork Charm - 100 Stones" },
-	{ name = "Clover Charm", buyArg = 4, label = "Clover Charm - 5K Coins" },
-	{ name = "Star Charm", buyArg = 21, label = "Star Charm - 5K Coins" },
-	{ name = "Chocolate Charm", buyArg = 18, label = "Chocolate Charm - 6K Coins" },
-	{ name = "Pastel Egg Charm", buyArg = 17, label = "Pastel Egg Charm - 10K Coins" },
-	{ name = "Coffin Charm", buyArg = 28, label = "Coffin Charm - 12K Coins" },
-	{ name = "Game Buddy", buyArg = 22, label = "Game Buddy - 15K Coins" },
-	{ name = "Magma Charm", buyArg = 3, label = "Magma Charm - 20K Coins" },
-	{ name = "Radioactive Charm", buyArg = 16, label = "Radioactive Charm - 20K Coins" },
-	{ name = "Meteor Charm", buyArg = 15, label = "Meteor Charm - 35K Coins" },
-	{ name = "Algae Charm", buyArg = 2, label = "Algae Charm - 40K Coins" },
-	{ name = "Squid Charm", buyArg = 27, label = "Squid Charm - 40K Coins" },
-	{ name = "Whale Charm", buyArg = 24, label = "Whale Charm - 60K Coins" },
-	{ name = "Bone Charm", buyArg = 1, label = "Bone Charm - 70K Coins" },
-	{ name = "Jelly Charm", buyArg = 23, label = "Jelly Charm - 70K Coins" },
-	{ name = "Lochness Charm", buyArg = 25, label = "Lochness Charm - 100K Coins" },
+        { name = "Clockwork Charm", buyArg = 30, label = "Clockwork Charm - 100 Stones" },
+        { name = "Clover Charm", buyArg = 4, label = "Clover Charm - 5K Coins" },
+        { name = "Star Charm", buyArg = 21, label = "Star Charm - 5K Coins" },
+        { name = "Chocolate Charm", buyArg = 18, label = "Chocolate Charm - 6K Coins" },
+        { name = "Pastel Egg Charm", buyArg = 17, label = "Pastel Egg Charm - 10K Coins" },
+        { name = "Coffin Charm", buyArg = 28, label = "Coffin Charm - 12K Coins" },
+        { name = "Game Buddy", buyArg = 22, label = "Game Buddy - 15K Coins" },
+        { name = "Magma Charm", buyArg = 3, label = "Magma Charm - 20K Coins" },
+        { name = "Radioactive Charm", buyArg = 16, label = "Radioactive Charm - 20K Coins" },
+        { name = "Meteor Charm", buyArg = 15, label = "Meteor Charm - 35K Coins" },
+        { name = "Algae Charm", buyArg = 2, label = "Algae Charm - 40K Coins" },
+        { name = "Squid Charm", buyArg = 27, label = "Squid Charm - 40K Coins" },
+        { name = "Whale Charm", buyArg = 24, label = "Whale Charm - 60K Coins" },
+        { name = "Bone Charm", buyArg = 1, label = "Bone Charm - 70K Coins" },
+        { name = "Jelly Charm", buyArg = 23, label = "Jelly Charm - 70K Coins" },
+        { name = "Lochness Charm", buyArg = 25, label = "Lochness Charm - 100K Coins" },
 }
 
 H.RarityOptions = {
-	{ tier = nil, label = "All Rarity" },
-	{ tier = 1, label = "T1: Common" },
-	{ tier = 2, label = "T2: Uncommon" },
-	{ tier = 3, label = "T3: Rare" },
-	{ tier = 4, label = "T4: Epic" },
-	{ tier = 5, label = "T5: Legendary" },
-	{ tier = 6, label = "T6: Mythic" },
-	{ tier = 7, label = "T7: SECRET" },
+        { tier = nil, label = "All Rarity" },
+        { tier = 1, label = "T1: Common" },
+        { tier = 2, label = "T2: Uncommon" },
+        { tier = 3, label = "T3: Rare" },
+        { tier = 4, label = "T4: Epic" },
+        { tier = 5, label = "T5: Legendary" },
+        { tier = 6, label = "T6: Mythic" },
+        { tier = 7, label = "T7: SECRET" },
 }
 
 H.MerchantCatalogMap = {
-	["fluorescent rod"] = { id = 1, price = 685000 },
-	["hazmat rod"] = { id = 2, price = 1380000 },
-	["singularity bait"] = { id = 3, price = 8200000 },
-	["royal bait"] = { id = 4, price = 425000 },
-	["luck totem"] = { id = 5, price = 650000 },
-	["mystery crate"] = { id = 6, price = 0 },
-	["shiny totem"] = { id = 7, price = 400000 },
-	["mutation totem"] = { id = 8, price = 800000 },
+        ["fluorescent rod"] = { id = 1, price = 685000 },
+        ["hazmat rod"] = { id = 2, price = 1380000 },
+        ["singularity bait"] = { id = 3, price = 8200000 },
+        ["royal bait"] = { id = 4, price = 425000 },
+        ["luck totem"] = { id = 5, price = 650000 },
+        ["mystery crate"] = { id = 6, price = 0 },
+        ["shiny totem"] = { id = 7, price = 400000 },
+        ["mutation totem"] = { id = 8, price = 800000 },
 }
 
 H.MerchantFallback = {
-	{ name = "Fluorescent Rod", buyArg = 1, label = "Fluorescent Rod - 685K" },
-	{ name = "Hazmat Rod", buyArg = 2, label = "Hazmat Rod - 1.38M" },
-	{ name = "Singularity Bait", buyArg = 3, label = "Singularity Bait - 8.2M" },
-	{ name = "Royal Bait", buyArg = 4, label = "Royal Bait - 425K" },
-	{ name = "Luck Totem", buyArg = 5, label = "Luck Totem - 650K" },
-	{ name = "Shiny Totem", buyArg = 7, label = "Shiny Totem - 400K" },
-	{ name = "Mutation Totem", buyArg = 8, label = "Mutation Totem - 800K" },
+        { name = "Fluorescent Rod", buyArg = 1, label = "Fluorescent Rod - 685K" },
+        { name = "Hazmat Rod", buyArg = 2, label = "Hazmat Rod - 1.38M" },
+        { name = "Singularity Bait", buyArg = 3, label = "Singularity Bait - 8.2M" },
+        { name = "Royal Bait", buyArg = 4, label = "Royal Bait - 425K" },
+        { name = "Luck Totem", buyArg = 5, label = "Luck Totem - 650K" },
+        { name = "Shiny Totem", buyArg = 7, label = "Shiny Totem - 400K" },
+        { name = "Mutation Totem", buyArg = 8, label = "Mutation Totem - 800K" },
 }
 
+H.TeleportLocations = {
+        { name = "Acient Ruin", cf = CFrame.new(6075.52, -585.92, 4626.29) },
+        { name = "Ancient Jungle", cf = CFrame.new(1473.96, 7.62, -340.60) },
+        { name = "Cloudstone Depths", cf = CFrame.new(1202.45, 662.50, -5906.48) },
+        { name = "Cloudstone Temple", cf = CFrame.new(131.99, 681.13, -5600.20) },
+        { name = "Copper Canyon - LOKASI 1", cf = CFrame.new(-4227.46, 10.23, 606.43) },
+        { name = "Copper Canyon - LOKASI 2", cf = CFrame.new(-4208.90, 60.48, 441.25) },
+        { name = "Copper Canyon Mines", cf = CFrame.new(-4054.90, -546.87, 579.35) },
+        { name = "Corral Reefs", cf = CFrame.new(-2921.27, 3.25, 2084.17) },
+        { name = "Creater", cf = CFrame.new(945.22, 3.09, 5052.74) },
+        { name = "Elemental Island", cf = CFrame.new(-859.99, 56.06, 5311.90) },
+        { name = "Elemental Island - BLIZZARD", cf = CFrame.new(-1089.14, 142.09, 5577.94) },
+        { name = "Elemental Island - Blizzard", cf = CFrame.new(-834.38, 18.97, 5054.68) },
+        { name = "Elemental Island - STROM", cf = CFrame.new(-859.99, 56.06, 5311.90) },
+        { name = "Elemental Island - Strom", cf = CFrame.new(-914.24, 30.06, 5114.68) },
+        { name = "Elemental Island - VOLCANO", cf = CFrame.new(-820.79, 59.37, 5289.58) },
+        { name = "Elemental Island - Volcano", cf = CFrame.new(-749.51, 7.29, 5195.48) },
+        { name = "Esoteric Depths", cf = CFrame.new(3251.44, -1301.53, 1374.68) },
+        { name = "Esoteric Grove", cf = CFrame.new(2407.23, -1150.31, 1388.17) },
+        { name = "Fisherman Island", cf = CFrame.new(40.70, 9.88, 2810.95) },
+        { name = "Gloomcap Grotto", cf = CFrame.new(5940.17, -850.19, 12468.71) },
+        { name = "Highwind Isles", cf = CFrame.new(398.15, 1893.70, -5596.69) },
+        { name = "Kohana", cf = CFrame.new(-653.01, 16.45, 442.31) },
+        { name = "Kohana Lab", cf = CFrame.new(-201.61, 63.56, 475.35) },
+        { name = "Kohana Volcano", cf = CFrame.new(-599.92, 47.40, 191.21) },
+        { name = "Lava Basin", cf = CFrame.new(955.67, 85.86, -10185.14) },
+        { name = "Leviathan Room", cf = CFrame.new(3472.98, -287.84, 3471.07) },
+        { name = "Lost Isle - Sysimpus", cf = CFrame.new(-3763.43, -135.07, -995.88) },
+        { name = "Mariana Trench - _Mariana Trench", cf = CFrame.new(-9255.90, -255.59, -1.05) },
+        { name = "Mariana Trench - Titan Pressure", cf = CFrame.new(-9867.53, -84.10, -1188.16) },
+        { name = "Pirate's Cove", cf = CFrame.new(3395.99, 4.19, 3471.16) },
+        { name = "Planetary Observatory", cf = CFrame.new(439.24, 9.18, 2148.78) },
+        { name = "Scared Tample", cf = CFrame.new(1464.72, -21.88, -638.94) },
+        { name = "Secret Paseseg", cf = CFrame.new(3445.74, -287.84, 3398.81) },
+        { name = "Sewers", cf = CFrame.new(-1484.27, -1041.59, -10418.39) },
+        { name = "Stingray Shores", cf = CFrame.new(-2133.88, 16.68, -849.76) },
+        { name = "Throne Room - Blizzard", cf = CFrame.new(-1248.29, -855.70, 5639.27) },
+        { name = "Throne Room - Strom", cf = CFrame.new(-1305.17, -855.69, 5654.64) },
+        { name = "Throne Room - Volcano", cf = CFrame.new(-1334.50, -855.69, 5555.16) },
+        { name = "Treasure Pirate", cf = CFrame.new(3349.35, -297.94, 3086.00) },
+        { name = "Tresure Room", cf = CFrame.new(-3601.85, -282.70, -1631.80) },
+        { name = "Tropical Grove", cf = CFrame.new(-2125.25, 53.49, 3638.28) },
+        { name = "Underground Cellar", cf = CFrame.new(2161.39, -91.20, -729.23) },
+        { name = "Underwater City", cf = CFrame.new(-3140.19, -643.48, -10408.90) },
+        { name = "Volcanic Cavern", cf = CFrame.new(1258.37, 82.95, -10262.13) },
+}
+
+table.sort(H.TeleportLocations, function(a, b)
+        return string.lower(a.name) < string.lower(b.name)
+end)
+
 H.State = {
-	AutoFish = false,
-	FastReel = false,
-	StablePerfection = false,
-	FastCastDelay = 0.05,
-	FastCatchDelay = 0.12,
-	AutoSell = false,
-	AutoSellByCount = false,
-	SellCountTarget = 50,
-	SelectedRarityIndex = 1,
-	CastDelay = 0.25,
-	CatchDelay = 2.6,
-	LoopDelay = 0.03,
-	SellInterval = 25,
-	Angle = -1.233184814453125,
-	GoodPower = 0.72,
-	PerfectPower = 1,
-	Status = "Idle",
-	CaughtCount = 0,
-	IsOpen = false,
-	ActiveTab = "main",
-	SearchQuery = "",
-	RemoveObtainedNotif = false,
-	SkipCutscene = false,
-	HideFishingAnim = false,
-	ShowPingFps = false,
-	AntiAfk = false,
-	AntiAfkInterval = 45,
-	SelectedRodIndex = 1,
-	ShopRod = H.ShopRods[1].name,
-	SelectedBaitIndex = 1,
-	ShopBait = H.ShopBaits[1].name,
-	SelectedMerchantIndex = 1,
-	ShopMerchant = "",
-	SelectedCharmIndex = 1,
-	ShopCharm = H.ShopCharms[1].name,
+        AutoFish = false,
+        FastReel = false,
+        StablePerfection = false,
+        FastCastDelay = 0.05,
+        FastCatchDelay = 0.12,
+        AutoSell = false,
+        AutoSellByCount = false,
+        SellCountTarget = 50,
+        SelectedRarityIndex = 1,
+        CastDelay = 0.25,
+        CatchDelay = 2.6,
+        LoopDelay = 0.03,
+        SellInterval = 25,
+        Angle = -1.233184814453125,
+        GoodPower = 0.72,
+        PerfectPower = 1,
+        Status = "Idle",
+        CaughtCount = 0,
+        IsOpen = false,
+        ActiveTab = "main",
+        SearchQuery = "",
+        RemoveObtainedNotif = false,
+        SkipCutscene = false,
+        HideFishingAnim = false,
+        ShowPingFps = false,
+        AntiAfk = false,
+        AntiAfkInterval = 45,
+        SelectedRodIndex = 1,
+        ShopRod = H.ShopRods[1].name,
+        SelectedBaitIndex = 1,
+        ShopBait = H.ShopBaits[1].name,
+        SelectedMerchantIndex = 1,
+        ShopMerchant = "",
+        SelectedCharmIndex = 1,
+        ShopCharm = H.ShopCharms[1].name,
+        SelectedTeleportIndex = 1,
+        TeleportSpot = H.TeleportLocations[1].name,
 }
 
 local UI = { Pages = {}, tabOrder = {}, navItems = {}, tabHooks = {}, iconDragging = false }
 H.UI = UI
 
 local function clampToScreen(obj, w, h)
-	if not obj then return end
-	pcall(function()
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
-		local p = obj.Position
-		local x = math.clamp(p.X.Offset, 0, math.max(0, vp.X - w))
-		local y = math.clamp(p.Y.Offset, 0, math.max(0, vp.Y - h))
-		obj.Position = UDim2.fromOffset(x, y)
-	end)
+        if not obj then return end
+        pcall(function()
+                local cam = workspace.CurrentCamera
+                local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
+                local p = obj.Position
+                local x = math.clamp(p.X.Offset, 0, math.max(0, vp.X - w))
+                local y = math.clamp(p.Y.Offset, 0, math.max(0, vp.Y - h))
+                obj.Position = UDim2.fromOffset(x, y)
+        end)
 end
 
 local sg = Instance.new("ScreenGui")
@@ -258,7 +311,7 @@ sg.ResetOnSpawn = false
 sg.IgnoreGuiInset = true
 sg.Enabled = true
 if PlayerGui then
-	pcall(function() sg.Parent = PlayerGui end)
+        pcall(function() sg.Parent = PlayerGui end)
 end
 UI.ScreenGui = sg
 
@@ -295,1840 +348,1902 @@ fb.ZIndex = 10000
 fb.Parent = icon
 
 task.spawn(function()
-	for _ = 1, 24 do
-		if not isCurrentRun() then return end
-		task.wait(0.25)
-		local okL, loaded = pcall(function() return icon.IsLoaded end)
-		if okL and loaded and icon.Image ~= "" then
-			fb.Visible = false
-			return
-		end
-	end
+        for _ = 1, 24 do
+                if not isCurrentRun() then return end
+                task.wait(0.25)
+                local okL, loaded = pcall(function() return icon.IsLoaded end)
+                if okL and loaded and icon.Image ~= "" then
+                        fb.Visible = false
+                        return
+                end
+        end
 end)
 
 clampToScreen(icon, 44, 44)
 
 pcall(function()
-	local C = H.C
+        local C = H.C
 
-	local badge = Instance.new("TextLabel")
-	badge.Name = "RAMHubPingFpsBadge"
-	badge.Size = UDim2.fromOffset(124, 22)
-	badge.Position = UDim2.fromOffset(66, 173)
-	badge.BackgroundColor3 = C.BG_SIDEBAR
-	badge.Text = "Ping: --ms • FPS: --"
-	badge.TextColor3 = C.TEXT
-	badge.Font = Enum.Font.Code
-	badge.TextSize = 9
-	badge.Active = true
-	badge.Visible = false
-	badge.ZIndex = 480
-	badge.Parent = sg
-	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
-	local bs = Instance.new("UIStroke")
-	bs.Color = C.ACCENT
-	bs.Thickness = 1
-	bs.Parent = badge
-	UI.PingBadge = badge
+        local badge = Instance.new("TextLabel")
+        badge.Name = "RAMHubPingFpsBadge"
+        badge.Size = UDim2.fromOffset(124, 22)
+        badge.Position = UDim2.fromOffset(66, 173)
+        badge.BackgroundColor3 = C.BG_SIDEBAR
+        badge.Text = "Ping: --ms • FPS: --"
+        badge.TextColor3 = C.TEXT
+        badge.Font = Enum.Font.Code
+        badge.TextSize = 9
+        badge.Active = true
+        badge.Visible = false
+        badge.ZIndex = 480
+        badge.Parent = sg
+        Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+        local bs = Instance.new("UIStroke")
+        bs.Color = C.ACCENT
+        bs.Thickness = 1
+        bs.Parent = badge
+        UI.PingBadge = badge
 
-	local main = Instance.new("Frame")
-	main.Name = "MainFrame"
-	main.Size = UDim2.fromOffset(440, 268)
-	main.Position = UDim2.fromScale(0.14, 0.14)
-	main.BackgroundColor3 = C.BG_WINDOW
-	main.BorderSizePixel = 0
-	main.Active = true
-	main.ClipsDescendants = true
-	main.Visible = false
-	main.ZIndex = 100
-	main.Parent = sg
-	Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
-	local ms = Instance.new("UIStroke")
-	ms.Color = C.BORDER
-	ms.Thickness = 1.2
-	ms.Parent = main
-	UI.MainFrame = main
+        local main = Instance.new("Frame")
+        main.Name = "MainFrame"
+        main.Size = UDim2.fromOffset(440, 268)
+        main.Position = UDim2.fromScale(0.14, 0.14)
+        main.BackgroundColor3 = C.BG_WINDOW
+        main.BorderSizePixel = 0
+        main.Active = true
+        main.ClipsDescendants = true
+        main.Visible = false
+        main.ZIndex = 100
+        main.Parent = sg
+        Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+        local ms = Instance.new("UIStroke")
+        ms.Color = C.BORDER
+        ms.Thickness = 1.2
+        ms.Parent = main
+        UI.MainFrame = main
 
-	local top = Instance.new("Frame")
-	top.Size = UDim2.new(1, 0, 0, 34)
-	top.BackgroundColor3 = C.BG_SIDEBAR
-	top.BorderSizePixel = 0
-	top.Active = true
-	top.ZIndex = 101
-	top.Parent = main
-	Instance.new("UICorner", top).CornerRadius = UDim.new(0, 10)
-	UI.TopBar = top
+        local top = Instance.new("Frame")
+        top.Size = UDim2.new(1, 0, 0, 34)
+        top.BackgroundColor3 = C.BG_SIDEBAR
+        top.BorderSizePixel = 0
+        top.Active = true
+        top.ZIndex = 101
+        top.Parent = main
+        Instance.new("UICorner", top).CornerRadius = UDim.new(0, 10)
+        UI.TopBar = top
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -135, 1, 0)
-	title.Position = UDim2.fromOffset(12, 0)
-	title.BackgroundTransparency = 1
-	title.Active = true
-	title.Text = "RAM Hub   •   Fish It"
-	title.TextColor3 = C.TEXT
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 11
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.ZIndex = 102
-	title.Parent = top
-	UI.TitleBar = title
+        local title = Instance.new("TextLabel")
+        title.Size = UDim2.new(1, -135, 1, 0)
+        title.Position = UDim2.fromOffset(12, 0)
+        title.BackgroundTransparency = 1
+        title.Active = true
+        title.Text = "RAM Hub   •   Fish It"
+        title.TextColor3 = C.TEXT
+        title.Font = Enum.Font.GothamBold
+        title.TextSize = 11
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.ZIndex = 102
+        title.Parent = top
+        UI.TitleBar = title
 
-	local status = Instance.new("TextLabel")
-	status.Size = UDim2.new(0, 102, 0, 20)
-	status.Position = UDim2.new(1, -132, 0.5, -10)
-	status.BackgroundColor3 = C.BG_INPUT
-	status.Text = "Idle • 0"
-	status.TextColor3 = C.ACCENT
-	status.Font = Enum.Font.Code
-	status.TextSize = 9
-	status.TextTruncate = Enum.TextTruncate.AtEnd
-	status.ZIndex = 102
-	status.Parent = top
-	Instance.new("UICorner", status).CornerRadius = UDim.new(0, 6)
-	UI.StatusBadge = status
+        local status = Instance.new("TextLabel")
+        status.Size = UDim2.new(0, 102, 0, 20)
+        status.Position = UDim2.new(1, -132, 0.5, -10)
+        status.BackgroundColor3 = C.BG_INPUT
+        status.Text = "Idle • 0"
+        status.TextColor3 = C.ACCENT
+        status.Font = Enum.Font.Code
+        status.TextSize = 9
+        status.TextTruncate = Enum.TextTruncate.AtEnd
+        status.ZIndex = 102
+        status.Parent = top
+        Instance.new("UICorner", status).CornerRadius = UDim.new(0, 6)
+        UI.StatusBadge = status
 
-	local hide = Instance.new("TextButton")
-	hide.Name = "HideToIconBtn"
-	hide.Size = UDim2.fromOffset(22, 20)
-	hide.Position = UDim2.new(1, -26, 0.5, -10)
-	hide.BackgroundColor3 = C.BG_CARD
-	hide.Text = "-"
-	hide.TextColor3 = C.ACCENT
-	hide.Font = Enum.Font.GothamBold
-	hide.TextSize = 11
-	hide.ZIndex = 103
-	hide.Parent = top
-	Instance.new("UICorner", hide).CornerRadius = UDim.new(0, 6)
-	UI.HideBtn = hide
+        local hide = Instance.new("TextButton")
+        hide.Name = "HideToIconBtn"
+        hide.Size = UDim2.fromOffset(22, 20)
+        hide.Position = UDim2.new(1, -26, 0.5, -10)
+        hide.BackgroundColor3 = C.BG_CARD
+        hide.Text = "-"
+        hide.TextColor3 = C.ACCENT
+        hide.Font = Enum.Font.GothamBold
+        hide.TextSize = 11
+        hide.ZIndex = 103
+        hide.Parent = top
+        Instance.new("UICorner", hide).CornerRadius = UDim.new(0, 6)
+        UI.HideBtn = hide
 
-	local topDiv = Instance.new("Frame")
-	topDiv.Size = UDim2.new(1, 0, 0, 1)
-	topDiv.Position = UDim2.fromOffset(0, 34)
-	topDiv.BackgroundColor3 = C.BORDER
-	topDiv.BorderSizePixel = 0
-	topDiv.ZIndex = 102
-	topDiv.Parent = main
+        local topDiv = Instance.new("Frame")
+        topDiv.Size = UDim2.new(1, 0, 0, 1)
+        topDiv.Position = UDim2.fromOffset(0, 34)
+        topDiv.BackgroundColor3 = C.BORDER
+        topDiv.BorderSizePixel = 0
+        topDiv.ZIndex = 102
+        topDiv.Parent = main
 
-	local SIDEBAR_W = 122
-	local side = Instance.new("Frame")
-	side.Size = UDim2.new(0, SIDEBAR_W, 1, -35)
-	side.Position = UDim2.fromOffset(0, 35)
-	side.BackgroundColor3 = C.BG_SIDEBAR
-	side.BorderSizePixel = 0
-	side.ZIndex = 101
-	side.Parent = main
+        local SIDEBAR_W = 122
+        local side = Instance.new("Frame")
+        side.Size = UDim2.new(0, SIDEBAR_W, 1, -35)
+        side.Position = UDim2.fromOffset(0, 35)
+        side.BackgroundColor3 = C.BG_SIDEBAR
+        side.BorderSizePixel = 0
+        side.ZIndex = 101
+        side.Parent = main
 
-	local search = Instance.new("TextBox")
-	search.Size = UDim2.new(1, -14, 0, 22)
-	search.Position = UDim2.fromOffset(7, 7)
-	search.BackgroundColor3 = C.BG_INPUT
-	search.PlaceholderText = "Search feature..."
-	search.PlaceholderColor3 = C.MUTED
-	search.Text = ""
-	search.TextColor3 = C.TEXT
-	search.Font = Enum.Font.GothamMedium
-	search.TextSize = 9
-	search.ClearTextOnFocus = false
-	search.ZIndex = 103
-	search.Parent = side
-	Instance.new("UICorner", search).CornerRadius = UDim.new(0, 6)
-	local ss = Instance.new("UIStroke")
-	ss.Color = C.BORDER
-	ss.Thickness = 1
-	ss.Parent = search
-	UI.SearchBox = search
+        local search = Instance.new("TextBox")
+        search.Size = UDim2.new(1, -14, 0, 22)
+        search.Position = UDim2.fromOffset(7, 7)
+        search.BackgroundColor3 = C.BG_INPUT
+        search.PlaceholderText = "Search feature..."
+        search.PlaceholderColor3 = C.MUTED
+        search.Text = ""
+        search.TextColor3 = C.TEXT
+        search.Font = Enum.Font.GothamMedium
+        search.TextSize = 9
+        search.ClearTextOnFocus = false
+        search.ZIndex = 103
+        search.Parent = side
+        Instance.new("UICorner", search).CornerRadius = UDim.new(0, 6)
+        local ss = Instance.new("UIStroke")
+        ss.Color = C.BORDER
+        ss.Thickness = 1
+        ss.Parent = search
+        UI.SearchBox = search
 
-	local navScroll = Instance.new("ScrollingFrame")
-	navScroll.Size = UDim2.new(1, 0, 1, -34)
-	navScroll.Position = UDim2.fromOffset(0, 34)
-	navScroll.BackgroundTransparency = 1
-	navScroll.BorderSizePixel = 0
-	navScroll.ScrollBarThickness = 2
-	navScroll.ZIndex = 102
-	navScroll.Parent = side
-	UI.NavScroll = navScroll
+        local navScroll = Instance.new("ScrollingFrame")
+        navScroll.Size = UDim2.new(1, 0, 1, -34)
+        navScroll.Position = UDim2.fromOffset(0, 34)
+        navScroll.BackgroundTransparency = 1
+        navScroll.BorderSizePixel = 0
+        navScroll.ScrollBarThickness = 2
+        navScroll.ZIndex = 102
+        navScroll.Parent = side
+        UI.NavScroll = navScroll
 
-	local sideDiv = Instance.new("Frame")
-	sideDiv.Size = UDim2.new(0, 1, 1, -35)
-	sideDiv.Position = UDim2.fromOffset(SIDEBAR_W, 35)
-	sideDiv.BackgroundColor3 = C.BORDER
-	sideDiv.BorderSizePixel = 0
-	sideDiv.ZIndex = 102
-	sideDiv.Parent = main
+        local sideDiv = Instance.new("Frame")
+        sideDiv.Size = UDim2.new(0, 1, 1, -35)
+        sideDiv.Position = UDim2.fromOffset(SIDEBAR_W, 35)
+        sideDiv.BackgroundColor3 = C.BORDER
+        sideDiv.BorderSizePixel = 0
+        sideDiv.ZIndex = 102
+        sideDiv.Parent = main
 
-	local content = Instance.new("Frame")
-	content.Size = UDim2.new(1, -(SIDEBAR_W + 1), 1, -35)
-	content.Position = UDim2.fromOffset(SIDEBAR_W + 1, 35)
-	content.BackgroundColor3 = C.BG_WINDOW
-	content.BorderSizePixel = 0
-	content.ZIndex = 101
-	content.Parent = main
+        local content = Instance.new("Frame")
+        content.Size = UDim2.new(1, -(SIDEBAR_W + 1), 1, -35)
+        content.Position = UDim2.fromOffset(SIDEBAR_W + 1, 35)
+        content.BackgroundColor3 = C.BG_WINDOW
+        content.BorderSizePixel = 0
+        content.ZIndex = 101
+        content.Parent = main
 
-	local headRow = Instance.new("Frame")
-	headRow.Size = UDim2.new(1, -16, 0, 24)
-	headRow.Position = UDim2.fromOffset(8, 6)
-	headRow.BackgroundTransparency = 1
-	headRow.ZIndex = 102
-	headRow.Parent = content
+        local headRow = Instance.new("Frame")
+        headRow.Size = UDim2.new(1, -16, 0, 24)
+        headRow.Position = UDim2.fromOffset(8, 6)
+        headRow.BackgroundTransparency = 1
+        headRow.ZIndex = 102
+        headRow.Parent = content
 
-	local accent = Instance.new("Frame")
-	accent.Size = UDim2.fromOffset(3, 14)
-	accent.Position = UDim2.fromOffset(0, 5)
-	accent.BackgroundColor3 = C.ACCENT
-	accent.BorderSizePixel = 0
-	accent.ZIndex = 103
-	accent.Parent = headRow
-	Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
+        local accent = Instance.new("Frame")
+        accent.Size = UDim2.fromOffset(3, 14)
+        accent.Position = UDim2.fromOffset(0, 5)
+        accent.BackgroundColor3 = C.ACCENT
+        accent.BorderSizePixel = 0
+        accent.ZIndex = 103
+        accent.Parent = headRow
+        Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 
-	local pageTitle = Instance.new("TextLabel")
-	pageTitle.Size = UDim2.new(1, -12, 1, 0)
-	pageTitle.Position = UDim2.fromOffset(10, 0)
-	pageTitle.BackgroundTransparency = 1
-	pageTitle.Text = "Main"
-	pageTitle.TextColor3 = C.TEXT
-	pageTitle.Font = Enum.Font.GothamBold
-	pageTitle.TextSize = 11
-	pageTitle.TextXAlignment = Enum.TextXAlignment.Left
-	pageTitle.ZIndex = 103
-	pageTitle.Parent = headRow
-	UI.PageTitle = pageTitle
+        local pageTitle = Instance.new("TextLabel")
+        pageTitle.Size = UDim2.new(1, -12, 1, 0)
+        pageTitle.Position = UDim2.fromOffset(10, 0)
+        pageTitle.BackgroundTransparency = 1
+        pageTitle.Text = "Main"
+        pageTitle.TextColor3 = C.TEXT
+        pageTitle.Font = Enum.Font.GothamBold
+        pageTitle.TextSize = 11
+        pageTitle.TextXAlignment = Enum.TextXAlignment.Left
+        pageTitle.ZIndex = 103
+        pageTitle.Parent = headRow
+        UI.PageTitle = pageTitle
 
-	local rs = Instance.new("ScrollingFrame")
-	rs.Size = UDim2.new(1, -14, 1, -34)
-	rs.Position = UDim2.fromOffset(7, 32)
-	rs.BackgroundTransparency = 1
-	rs.BorderSizePixel = 0
-	rs.ScrollBarThickness = 2
-	rs.CanvasSize = UDim2.fromOffset(0, 260)
-	rs.ZIndex = 102
-	rs.Parent = content
-	UI.RightScroll = rs
+        local rs = Instance.new("ScrollingFrame")
+        rs.Size = UDim2.new(1, -14, 1, -34)
+        rs.Position = UDim2.fromOffset(7, 32)
+        rs.BackgroundTransparency = 1
+        rs.BorderSizePixel = 0
+        rs.ScrollBarThickness = 2
+        rs.CanvasSize = UDim2.fromOffset(0, 260)
+        rs.ZIndex = 102
+        rs.Parent = content
+        UI.RightScroll = rs
 end)
 
 function UI.refresh()
-	pcall(function()
-		local q = string.lower(H.trim(H.State.SearchQuery))
-		for _, card in ipairs(H.cards) do
-			card.MatchesSearch = (q == "") or (string.find(card.Keywords, q, 1, true) ~= nil)
-			card.Body.Visible = card.Expanded
-			card.Body.Size = UDim2.new(1, -16, 0, card.BodyHeight)
-			if card.UpdateInner then
-				pcall(card.UpdateInner)
-			end
-		end
-		for key, page in pairs(UI.Pages) do
-			local y = 0
-			for _, card in ipairs(H.cards) do
-				if card.Parent == page then
-					if card.MatchesSearch then
-						card.Root.Visible = true
-						card.Root.Position = UDim2.fromOffset(0, y)
-						local h = card.Expanded and (34 + card.BodyHeight) or 28
-						card.Root.Size = UDim2.new(1, 0, 0, h)
-						y = y + h + 6
-					else
-						card.Root.Visible = false
-					end
-				end
-			end
-			page.Size = UDim2.new(1, -4, 0, math.max(40, y))
-			if key == H.State.ActiveTab and UI.RightScroll then
-				UI.RightScroll.CanvasSize = UDim2.fromOffset(0, math.max(120, y + 8))
-			end
-		end
-	end)
+        pcall(function()
+                local q = string.lower(H.trim(H.State.SearchQuery))
+                for _, card in ipairs(H.cards) do
+                        card.MatchesSearch = (q == "") or (string.find(card.Keywords, q, 1, true) ~= nil)
+                        card.Body.Visible = card.Expanded
+                        card.Body.Size = UDim2.new(1, -16, 0, card.BodyHeight)
+                        if card.UpdateInner then
+                                pcall(card.UpdateInner)
+                        end
+                end
+                for key, page in pairs(UI.Pages) do
+                        local y = 0
+                        for _, card in ipairs(H.cards) do
+                                if card.Parent == page then
+                                        if card.MatchesSearch then
+                                                card.Root.Visible = true
+                                                card.Root.Position = UDim2.fromOffset(0, y)
+                                                local h = card.Expanded and (34 + card.BodyHeight) or 28
+                                                card.Root.Size = UDim2.new(1, 0, 0, h)
+                                                y = y + h + 6
+                                        else
+                                                card.Root.Visible = false
+                                        end
+                                end
+                        end
+                        page.Size = UDim2.new(1, -4, 0, math.max(40, y))
+                        if key == H.State.ActiveTab and UI.RightScroll then
+                                UI.RightScroll.CanvasSize = UDim2.fromOffset(0, math.max(120, y + 8))
+                        end
+                end
+        end)
 end
 
 function UI.selectTab(tabKey)
-	if not UI.Pages[tabKey] then return end
-	pcall(function()
-		local C = H.C
-		H.State.ActiveTab = tabKey
-		for key, page in pairs(UI.Pages) do
-			page.Visible = (key == tabKey)
-		end
-		for key, item in pairs(UI.navItems) do
-			local active = (key == tabKey)
-			item.Btn.BackgroundTransparency = active and 0 or 1
-			item.Btn.TextColor3 = active and C.TEXT or C.MUTED
-			item.Bar.Visible = active
-			if active and UI.PageTitle then UI.PageTitle.Text = item.Label end
-		end
-		if UI.tabHooks[tabKey] then
-			pcall(UI.tabHooks[tabKey])
-		end
-		UI.refresh()
-	end)
+        if not UI.Pages[tabKey] then return end
+        pcall(function()
+                local C = H.C
+                H.State.ActiveTab = tabKey
+                for key, page in pairs(UI.Pages) do
+                        page.Visible = (key == tabKey)
+                end
+                for key, item in pairs(UI.navItems) do
+                        local active = (key == tabKey)
+                        item.Btn.BackgroundTransparency = active and 0 or 1
+                        item.Btn.TextColor3 = active and C.TEXT or C.MUTED
+                        item.Bar.Visible = active
+                        if active and UI.PageTitle then UI.PageTitle.Text = item.Label end
+                end
+                if UI.tabHooks[tabKey] then
+                        pcall(UI.tabHooks[tabKey])
+                end
+                UI.refresh()
+        end)
 end
 
 function UI.addTab(key, label)
-	if UI.Pages[key] then return UI.Pages[key] end
-	if not UI.RightScroll or not UI.NavScroll then return nil end
-	local C = H.C
+        if UI.Pages[key] then return UI.Pages[key] end
+        if not UI.RightScroll or not UI.NavScroll then return nil end
+        local C = H.C
 
-	local page = Instance.new("Frame")
-	page.Size = UDim2.new(1, -4, 0, 240)
-	page.Position = UDim2.fromOffset(0, 0)
-	page.BackgroundTransparency = 1
-	page.Visible = false
-	page.ZIndex = 103
-	page.Parent = UI.RightScroll
-	UI.Pages[key] = page
+        local page = Instance.new("Frame")
+        page.Size = UDim2.new(1, -4, 0, 240)
+        page.Position = UDim2.fromOffset(0, 0)
+        page.BackgroundTransparency = 1
+        page.Visible = false
+        page.ZIndex = 103
+        page.Parent = UI.RightScroll
+        UI.Pages[key] = page
 
-	table.insert(UI.tabOrder, key)
-	local idx = #UI.tabOrder
+        table.insert(UI.tabOrder, key)
+        local idx = #UI.tabOrder
 
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -8, 0, 26)
-	row.Position = UDim2.fromOffset(4, 2 + (idx - 1) * 30)
-	row.BackgroundTransparency = 1
-	row.ZIndex = 103
-	row.Parent = UI.NavScroll
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, -8, 0, 26)
+        row.Position = UDim2.fromOffset(4, 2 + (idx - 1) * 30)
+        row.BackgroundTransparency = 1
+        row.ZIndex = 103
+        row.Parent = UI.NavScroll
 
-	local bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(3, 14)
-	bar.Position = UDim2.fromOffset(2, 6)
-	bar.BackgroundColor3 = C.ACCENT
-	bar.BorderSizePixel = 0
-	bar.Visible = false
-	bar.ZIndex = 106
-	bar.Parent = row
-	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.fromOffset(3, 14)
+        bar.Position = UDim2.fromOffset(2, 6)
+        bar.BackgroundColor3 = C.ACCENT
+        bar.BorderSizePixel = 0
+        bar.Visible = false
+        bar.ZIndex = 106
+        bar.Parent = row
+        Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 1, 0)
-	btn.BackgroundColor3 = C.BG_CARD
-	btn.BackgroundTransparency = 1
-	btn.BorderSizePixel = 0
-	btn.Text = "      " .. label
-	btn.TextColor3 = C.MUTED
-	btn.Font = Enum.Font.GothamMedium
-	btn.TextSize = 9
-	btn.TextXAlignment = Enum.TextXAlignment.Left
-	btn.Active = true
-	btn.AutoButtonColor = false
-	btn.ZIndex = 104
-	btn.Parent = row
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 1, 0)
+        btn.BackgroundColor3 = C.BG_CARD
+        btn.BackgroundTransparency = 1
+        btn.BorderSizePixel = 0
+        btn.Text = "      " .. label
+        btn.TextColor3 = C.MUTED
+        btn.Font = Enum.Font.GothamMedium
+        btn.TextSize = 9
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        btn.Active = true
+        btn.AutoButtonColor = false
+        btn.ZIndex = 104
+        btn.Parent = row
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
-	H.trackConn(btn.MouseButton1Click:Connect(function()
-		UI.selectTab(key)
-	end))
+        H.trackConn(btn.MouseButton1Click:Connect(function()
+                UI.selectTab(key)
+        end))
 
-	UI.navItems[key] = { Btn = btn, Bar = bar, Label = label }
-	UI.NavScroll.CanvasSize = UDim2.fromOffset(0, idx * 30 + 6)
-	return page
+        UI.navItems[key] = { Btn = btn, Bar = bar, Label = label }
+        UI.NavScroll.CanvasSize = UDim2.fromOffset(0, idx * 30 + 6)
+        return page
 end
 
 function UI.createCard(parent, titleText, keywords, expanded, buildBodyFn, onCreatedFn)
-	if not parent then return nil end
-	local C = H.C
-	local card = {
-		Parent = parent,
-		Title = titleText,
-		Keywords = string.lower(titleText .. " " .. (keywords or "")),
-		Expanded = expanded or false,
-		MatchesSearch = true,
-		Root = Instance.new("Frame"),
-		HeaderBtn = Instance.new("TextButton"),
-		ArrowLbl = Instance.new("TextLabel"),
-		Body = Instance.new("Frame"),
-		BodyHeight = 0,
-	}
+        if not parent then return nil end
+        local C = H.C
+        local card = {
+                Parent = parent,
+                Title = titleText,
+                Keywords = string.lower(titleText .. " " .. (keywords or "")),
+                Expanded = expanded or false,
+                MatchesSearch = true,
+                Root = Instance.new("Frame"),
+                HeaderBtn = Instance.new("TextButton"),
+                ArrowLbl = Instance.new("TextLabel"),
+                Body = Instance.new("Frame"),
+                BodyHeight = 0,
+        }
 
-	card.Root.BackgroundColor3 = C.BG_CARD
-	card.Root.BorderSizePixel = 0
-	card.Root.Active = true
-	card.Root.ZIndex = 110
-	card.Root.Parent = parent
-	Instance.new("UICorner", card.Root).CornerRadius = UDim.new(0, 7)
-	local cs = Instance.new("UIStroke")
-	cs.Color = C.BORDER
-	cs.Thickness = 1
-	cs.Parent = card.Root
+        card.Root.BackgroundColor3 = C.BG_CARD
+        card.Root.BorderSizePixel = 0
+        card.Root.Active = true
+        card.Root.ZIndex = 110
+        card.Root.Parent = parent
+        Instance.new("UICorner", card.Root).CornerRadius = UDim.new(0, 7)
+        local cs = Instance.new("UIStroke")
+        cs.Color = C.BORDER
+        cs.Thickness = 1
+        cs.Parent = card.Root
 
-	card.HeaderBtn.Size = UDim2.new(1, 0, 0, 28)
-	card.HeaderBtn.BackgroundTransparency = 1
-	card.HeaderBtn.Text = "   " .. titleText
-	card.HeaderBtn.TextColor3 = C.TEXT
-	card.HeaderBtn.Font = Enum.Font.GothamMedium
-	card.HeaderBtn.TextSize = 10
-	card.HeaderBtn.TextXAlignment = Enum.TextXAlignment.Left
-	card.HeaderBtn.Active = true
-	card.HeaderBtn.AutoButtonColor = false
-	card.HeaderBtn.ZIndex = 111
-	card.HeaderBtn.Parent = card.Root
+        card.HeaderBtn.Size = UDim2.new(1, 0, 0, 28)
+        card.HeaderBtn.BackgroundTransparency = 1
+        card.HeaderBtn.Text = "   " .. titleText
+        card.HeaderBtn.TextColor3 = C.TEXT
+        card.HeaderBtn.Font = Enum.Font.GothamMedium
+        card.HeaderBtn.TextSize = 10
+        card.HeaderBtn.TextXAlignment = Enum.TextXAlignment.Left
+        card.HeaderBtn.Active = true
+        card.HeaderBtn.AutoButtonColor = false
+        card.HeaderBtn.ZIndex = 111
+        card.HeaderBtn.Parent = card.Root
 
-	card.ArrowLbl.Size = UDim2.fromOffset(22, 28)
-	card.ArrowLbl.Position = UDim2.new(1, -24, 0, 0)
-	card.ArrowLbl.BackgroundTransparency = 1
-	card.ArrowLbl.Text = card.Expanded and "▾" or "▸"
-	card.ArrowLbl.TextColor3 = card.Expanded and C.ACCENT or C.MUTED
-	card.ArrowLbl.Font = Enum.Font.GothamBold
-	card.ArrowLbl.TextSize = 10
-	card.ArrowLbl.ZIndex = 111
-	card.ArrowLbl.Parent = card.Root
+        card.ArrowLbl.Size = UDim2.fromOffset(22, 28)
+        card.ArrowLbl.Position = UDim2.new(1, -24, 0, 0)
+        card.ArrowLbl.BackgroundTransparency = 1
+        card.ArrowLbl.Text = card.Expanded and "▾" or "▸"
+        card.ArrowLbl.TextColor3 = card.Expanded and C.ACCENT or C.MUTED
+        card.ArrowLbl.Font = Enum.Font.GothamBold
+        card.ArrowLbl.TextSize = 10
+        card.ArrowLbl.ZIndex = 111
+        card.ArrowLbl.Parent = card.Root
 
-	card.Body.Size = UDim2.new(1, -16, 0, 20)
-	card.Body.Position = UDim2.fromOffset(8, 30)
-	card.Body.BackgroundTransparency = 1
-	card.Body.Visible = card.Expanded
-	card.Body.ZIndex = 112
-	card.Body.Parent = card.Root
+        card.Body.Size = UDim2.new(1, -16, 0, 20)
+        card.Body.Position = UDim2.fromOffset(8, 30)
+        card.Body.BackgroundTransparency = 1
+        card.Body.Visible = card.Expanded
+        card.Body.ZIndex = 112
+        card.Body.Parent = card.Root
 
-	if buildBodyFn then
-		local okB, h = pcall(buildBodyFn, card.Body, card)
-		if okB then
-			card.BodyHeight = tonumber(h) or 0
-		else
-			warnf("card '" .. titleText .. "' error ->", tostring(h))
-			card.BodyHeight = 0
-		end
-	end
-	card.Body.Size = UDim2.new(1, -16, 0, card.BodyHeight)
+        if buildBodyFn then
+                local okB, h = pcall(buildBodyFn, card.Body, card)
+                if okB then
+                        card.BodyHeight = tonumber(h) or 0
+                else
+                        warnf("card '" .. titleText .. "' error ->", tostring(h))
+                        card.BodyHeight = 0
+                end
+        end
+        card.Body.Size = UDim2.new(1, -16, 0, card.BodyHeight)
 
-	card.SetExpanded = function(exp)
-		card.Expanded = exp
-		card.Body.Visible = exp
-		card.ArrowLbl.Text = exp and "▾" or "▸"
-		card.ArrowLbl.TextColor3 = exp and C.ACCENT or C.MUTED
-		UI.refresh()
-	end
+        card.SetExpanded = function(exp)
+                card.Expanded = exp
+                card.Body.Visible = exp
+                card.ArrowLbl.Text = exp and "▾" or "▸"
+                card.ArrowLbl.TextColor3 = exp and C.ACCENT or C.MUTED
+                UI.refresh()
+        end
 
-	H.trackConn(card.HeaderBtn.MouseButton1Click:Connect(function()
-		card.SetExpanded(not card.Expanded)
-	end))
+        H.trackConn(card.HeaderBtn.MouseButton1Click:Connect(function()
+                card.SetExpanded(not card.Expanded)
+        end))
 
-	if onCreatedFn then
-		local okC, e = pcall(onCreatedFn, card)
-		if not okC then warnf("card onCreated '" .. titleText .. "' ->", tostring(e)) end
-	end
+        if onCreatedFn then
+                local okC, e = pcall(onCreatedFn, card)
+                if not okC then warnf("card onCreated '" .. titleText .. "' ->", tostring(e)) end
+        end
 
-	table.insert(H.cards, card)
-	return card
+        table.insert(H.cards, card)
+        return card
 end
 
 function H.addCard(tabKey, titleText, keywords, expanded, buildBodyFn, onCreatedFn)
-	local page = UI.Pages[tabKey]
-	if not page then
-		warnf("tab tidak ada:", tostring(tabKey))
-		return nil
-	end
-	local card
-	local ok, err = pcall(function()
-		card = UI.createCard(page, titleText, keywords, expanded, buildBodyFn, onCreatedFn)
-	end)
-	if not ok then warnf("addCard '" .. tostring(titleText) .. "' ->", tostring(err)) end
-	return card
+        local page = UI.Pages[tabKey]
+        if not page then
+                warnf("tab tidak ada:", tostring(tabKey))
+                return nil
+        end
+        local card
+        local ok, err = pcall(function()
+                card = UI.createCard(page, titleText, keywords, expanded, buildBodyFn, onCreatedFn)
+        end)
+        if not ok then warnf("addCard '" .. tostring(titleText) .. "' ->", tostring(err)) end
+        return card
 end
 
 function UI.toggle(parent, labelText, posY, initialActive, onToggle)
-	local C = H.C
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 22)
-	btn.Position = UDim2.fromOffset(0, posY)
-	btn.BackgroundColor3 = initialActive and C.ACCENT_BTN or C.BG_INPUT
-	btn.Text = labelText .. (initialActive and "  •  ON" or "  •  OFF")
-	btn.TextColor3 = initialActive and Color3.new(1, 1, 1) or C.TEXT
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 9
-	btn.Active = true
-	btn.AutoButtonColor = false
-	btn.ZIndex = 113
-	btn.Parent = parent
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-	local bs = Instance.new("UIStroke")
-	bs.Color = initialActive and C.ACCENT or C.BORDER
-	bs.Thickness = 1
-	bs.Parent = btn
+        local C = H.C
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 22)
+        btn.Position = UDim2.fromOffset(0, posY)
+        btn.BackgroundColor3 = initialActive and C.ACCENT_BTN or C.BG_INPUT
+        btn.Text = labelText .. (initialActive and "  •  ON" or "  •  OFF")
+        btn.TextColor3 = initialActive and Color3.new(1, 1, 1) or C.TEXT
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 9
+        btn.Active = true
+        btn.AutoButtonColor = false
+        btn.ZIndex = 113
+        btn.Parent = parent
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        local bs = Instance.new("UIStroke")
+        bs.Color = initialActive and C.ACCENT or C.BORDER
+        bs.Thickness = 1
+        bs.Parent = btn
 
-	local active = initialActive
-	local function setVisual(v)
-		active = v
-		btn.Text = labelText .. (active and "  •  ON" or "  •  OFF")
-		btn.BackgroundColor3 = active and C.ACCENT_BTN or C.BG_INPUT
-		btn.TextColor3 = active and Color3.new(1, 1, 1) or C.TEXT
-		bs.Color = active and C.ACCENT or C.BORDER
-	end
+        local active = initialActive
+        local function setVisual(v)
+                active = v
+                btn.Text = labelText .. (active and "  •  ON" or "  •  OFF")
+                btn.BackgroundColor3 = active and C.ACCENT_BTN or C.BG_INPUT
+                btn.TextColor3 = active and Color3.new(1, 1, 1) or C.TEXT
+                bs.Color = active and C.ACCENT or C.BORDER
+        end
 
-	H.trackConn(btn.MouseButton1Click:Connect(function()
-		setVisual(not active)
-		local ok, err = pcall(onToggle, active)
-		if not ok then warnf("toggle '" .. labelText .. "' ->", tostring(err)) end
-	end))
+        H.trackConn(btn.MouseButton1Click:Connect(function()
+                setVisual(not active)
+                local ok, err = pcall(onToggle, active)
+                if not ok then warnf("toggle '" .. labelText .. "' ->", tostring(err)) end
+        end))
 
-	return { Button = btn, SetState = setVisual }
+        return { Button = btn, SetState = setVisual }
 end
 
 function UI.input(parent, labelText, initialVal, posY, minVal, maxVal, isInteger, onChange, decimals)
-	local C = H.C
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 20)
-	row.Position = UDim2.fromOffset(0, posY)
-	row.BackgroundTransparency = 1
-	row.ZIndex = 112
-	row.Parent = parent
+        local C = H.C
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 20)
+        row.Position = UDim2.fromOffset(0, posY)
+        row.BackgroundTransparency = 1
+        row.ZIndex = 112
+        row.Parent = parent
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(0.60, 0, 1, 0)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = labelText
-	lbl.TextColor3 = C.MUTED
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 9
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.ZIndex = 112
-	lbl.Parent = row
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0.60, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = C.MUTED
+        lbl.Font = Enum.Font.GothamMedium
+        lbl.TextSize = 9
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.ZIndex = 112
+        lbl.Parent = row
 
-	local dec = decimals or 2
-	local function fmtVal(n)
-		if isInteger then return tostring(math.floor(n + 0.5)) end
-		return string.format("%." .. tostring(dec) .. "f", n)
-	end
+        local dec = decimals or 2
+        local function fmtVal(n)
+                if isInteger then return tostring(math.floor(n + 0.5)) end
+                return string.format("%." .. tostring(dec) .. "f", n)
+        end
 
-	local box = Instance.new("TextBox")
-	box.Size = UDim2.new(0.38, 0, 1, 0)
-	box.Position = UDim2.new(0.62, 0, 0, 0)
-	box.BackgroundColor3 = C.BG_INPUT
-	box.Text = fmtVal(initialVal)
-	box.TextColor3 = C.TEXT
-	box.Font = Enum.Font.Code
-	box.TextSize = 9
-	box.ClearTextOnFocus = false
-	box.ZIndex = 113
-	box.Parent = row
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
-	local st = Instance.new("UIStroke")
-	st.Color = C.BORDER
-	st.Thickness = 1
-	st.Parent = box
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(0.38, 0, 1, 0)
+        box.Position = UDim2.new(0.62, 0, 0, 0)
+        box.BackgroundColor3 = C.BG_INPUT
+        box.Text = fmtVal(initialVal)
+        box.TextColor3 = C.TEXT
+        box.Font = Enum.Font.Code
+        box.TextSize = 9
+        box.ClearTextOnFocus = false
+        box.ZIndex = 113
+        box.Parent = row
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+        local st = Instance.new("UIStroke")
+        st.Color = C.BORDER
+        st.Thickness = 1
+        st.Parent = box
 
-	H.trackConn(box.FocusLost:Connect(function()
-		local n = tonumber(box.Text)
-		local v
-		if not n then
-			v = initialVal
-		else
-			local scale = 10 ^ dec
-			v = math.clamp(math.floor(n * scale + 0.5) / scale, minVal, maxVal)
-		end
-		if isInteger then v = math.floor(v + 0.5) end
-		box.Text = fmtVal(v)
-		local ok, err = pcall(onChange, v)
-		if not ok then warnf("input '" .. labelText .. "' ->", tostring(err)) end
-	end))
+        H.trackConn(box.FocusLost:Connect(function()
+                local n = tonumber(box.Text)
+                local v
+                if not n then
+                        v = initialVal
+                else
+                        local scale = 10 ^ dec
+                        v = math.clamp(math.floor(n * scale + 0.5) / scale, minVal, maxVal)
+                end
+                if isInteger then v = math.floor(v + 0.5) end
+                box.Text = fmtVal(v)
+                local ok, err = pcall(onChange, v)
+                if not ok then warnf("input '" .. labelText .. "' ->", tostring(err)) end
+        end))
 
-	return row
+        return row
 end
 
 function UI.selector(parent, itemsList, indexKey, onSelect, formatFn)
-	local C = H.C
-	local State = H.State
+        local C = H.C
+        local State = H.State
 
-	local cur = Instance.new("TextButton")
-	cur.Size = UDim2.new(1, 0, 0, 21)
-	cur.BackgroundColor3 = C.BG_INPUT
-	cur.TextColor3 = C.TEXT
-	cur.Font = Enum.Font.Code
-	cur.TextSize = 8
-	cur.TextXAlignment = Enum.TextXAlignment.Left
-	cur.TextTruncate = Enum.TextTruncate.AtEnd
-	cur.Active = true
-	cur.AutoButtonColor = false
-	cur.ZIndex = 113
-	cur.Parent = parent
-	Instance.new("UICorner", cur).CornerRadius = UDim.new(0, 5)
+        local cur = Instance.new("TextButton")
+        cur.Size = UDim2.new(1, 0, 0, 21)
+        cur.BackgroundColor3 = C.BG_INPUT
+        cur.TextColor3 = C.TEXT
+        cur.Font = Enum.Font.Code
+        cur.TextSize = 8
+        cur.TextXAlignment = Enum.TextXAlignment.Left
+        cur.TextTruncate = Enum.TextTruncate.AtEnd
+        cur.Active = true
+        cur.AutoButtonColor = false
+        cur.ZIndex = 113
+        cur.Parent = parent
+        Instance.new("UICorner", cur).CornerRadius = UDim.new(0, 5)
 
-	local listOpen = false
-	local box = Instance.new("ScrollingFrame")
-	box.Size = UDim2.new(1, 0, 0, 74)
-	box.Position = UDim2.fromOffset(0, 24)
-	box.BackgroundColor3 = C.BG_INPUT
-	box.BorderSizePixel = 0
-	box.ScrollBarThickness = 2
-	box.Visible = false
-	box.ZIndex = 120
-	box.Parent = parent
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+        local listOpen = false
+        local box = Instance.new("ScrollingFrame")
+        box.Size = UDim2.new(1, 0, 0, 74)
+        box.Position = UDim2.fromOffset(0, 24)
+        box.BackgroundColor3 = C.BG_INPUT
+        box.BorderSizePixel = 0
+        box.ScrollBarThickness = 2
+        box.Visible = false
+        box.ZIndex = 120
+        box.Parent = parent
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
 
-	local optBtns, optConns = {}, {}
+        local optBtns, optConns = {}, {}
 
-	local function refreshText()
-		local entry = itemsList[State[indexKey]] or itemsList[1]
-		cur.Text = string.format(" %s %s", listOpen and "▲" or "▼", entry and formatFn(entry) or "-")
-	end
+        local function refreshText()
+                local entry = itemsList[State[indexKey]] or itemsList[1]
+                cur.Text = string.format(" %s %s", listOpen and "▲" or "▼", entry and formatFn(entry) or "-")
+        end
 
-	local function rebuild(newList)
-		itemsList = newList
-		if State[indexKey] > #itemsList then State[indexKey] = 1 end
-		for _, c in ipairs(optConns) do pcall(function() c:Disconnect() end) end
-		table.clear(optConns)
-		for _, b in ipairs(optBtns) do b:Destroy() end
-		table.clear(optBtns)
+        local function rebuild(newList)
+                itemsList = newList
+                if State[indexKey] > #itemsList then State[indexKey] = 1 end
+                for _, c in ipairs(optConns) do pcall(function() c:Disconnect() end) end
+                table.clear(optConns)
+                for _, b in ipairs(optBtns) do b:Destroy() end
+                table.clear(optBtns)
 
-		for idx, entry in ipairs(itemsList) do
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, -4, 0, 18)
-			b.Position = UDim2.fromOffset(2, 2 + (idx - 1) * 20)
-			b.BackgroundColor3 = (idx == State[indexKey]) and C.ACCENT_BTN or C.BG_CARD
-			b.Text = " " .. formatFn(entry)
-			b.TextColor3 = C.TEXT
-			b.Font = Enum.Font.Code
-			b.TextSize = 8
-			b.TextXAlignment = Enum.TextXAlignment.Left
-			b.TextTruncate = Enum.TextTruncate.AtEnd
-			b.Active = true
-			b.AutoButtonColor = false
-			b.ZIndex = 121
-			b.Parent = box
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
-			table.insert(optBtns, b)
+                for idx, entry in ipairs(itemsList) do
+                        local b = Instance.new("TextButton")
+                        b.Size = UDim2.new(1, -4, 0, 18)
+                        b.Position = UDim2.fromOffset(2, 2 + (idx - 1) * 20)
+                        b.BackgroundColor3 = (idx == State[indexKey]) and C.ACCENT_BTN or C.BG_CARD
+                        b.Text = " " .. formatFn(entry)
+                        b.TextColor3 = C.TEXT
+                        b.Font = Enum.Font.Code
+                        b.TextSize = 8
+                        b.TextXAlignment = Enum.TextXAlignment.Left
+                        b.TextTruncate = Enum.TextTruncate.AtEnd
+                        b.Active = true
+                        b.AutoButtonColor = false
+                        b.ZIndex = 121
+                        b.Parent = box
+                        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+                        table.insert(optBtns, b)
 
-			local conn = b.MouseButton1Click:Connect(function()
-				State[indexKey] = idx
-				listOpen = false
-				box.Visible = false
-				for i, ob in ipairs(optBtns) do
-					ob.BackgroundColor3 = (i == idx) and C.ACCENT_BTN or C.BG_CARD
-				end
-				refreshText()
-				if onSelect then pcall(onSelect, entry, idx) end
-				UI.refresh()
-			end)
-			table.insert(optConns, conn)
-			H.trackConn(conn)
-		end
+                        local conn = b.MouseButton1Click:Connect(function()
+                                State[indexKey] = idx
+                                listOpen = false
+                                box.Visible = false
+                                for i, ob in ipairs(optBtns) do
+                                        ob.BackgroundColor3 = (i == idx) and C.ACCENT_BTN or C.BG_CARD
+                                end
+                                refreshText()
+                                if onSelect then pcall(onSelect, entry, idx) end
+                                UI.refresh()
+                        end)
+                        table.insert(optConns, conn)
+                        H.trackConn(conn)
+                end
 
-		box.CanvasSize = UDim2.fromOffset(0, 4 + (#itemsList * 20))
-		refreshText()
-	end
+                box.CanvasSize = UDim2.fromOffset(0, 4 + (#itemsList * 20))
+                refreshText()
+        end
 
-	rebuild(itemsList)
+        rebuild(itemsList)
 
-	H.trackConn(cur.MouseButton1Click:Connect(function()
-		listOpen = not listOpen
-		box.Visible = listOpen
-		refreshText()
-		UI.refresh()
-	end))
+        H.trackConn(cur.MouseButton1Click:Connect(function()
+                listOpen = not listOpen
+                box.Visible = listOpen
+                refreshText()
+                UI.refresh()
+        end))
 
-	return {
-		CurrentBtn = cur,
-		ListBox = box,
-		IsOpen = function() return listOpen end,
-		SetOpen = function(v) listOpen = v; box.Visible = v; refreshText() end,
-		Rebuild = rebuild,
-		GetSelected = function() return itemsList[State[indexKey]] or itemsList[1] end,
-	}
+        return {
+                CurrentBtn = cur,
+                ListBox = box,
+                IsOpen = function() return listOpen end,
+                SetOpen = function(v) listOpen = v; box.Visible = v; refreshText() end,
+                Rebuild = rebuild,
+                GetSelected = function() return itemsList[State[indexKey]] or itemsList[1] end,
+        }
 end
 
 function UI.actionCard(page, titleText, actionText, itemsList, indexKey, formatFn, onSelect, onAction, keywords, expanded)
-	if not page then return nil end
-	local C = H.C
-	local selector, actBtn
-	local card = UI.createCard(page, titleText, (keywords or (actionText .. " " .. titleText)), expanded or false, function(body)
-		selector = UI.selector(body, itemsList, indexKey, onSelect, formatFn)
+        if not page then return nil end
+        local C = H.C
+        local selector, actBtn
+        local card = UI.createCard(page, titleText, (keywords or (actionText .. " " .. titleText)), expanded or false, function(body)
+                selector = UI.selector(body, itemsList, indexKey, onSelect, formatFn)
 
-		actBtn = Instance.new("TextButton")
-		actBtn.Size = UDim2.new(1, 0, 0, 22)
-		actBtn.BackgroundColor3 = C.ACCENT_BTN
-		actBtn.Text = actionText
-		actBtn.TextColor3 = Color3.new(1, 1, 1)
-		actBtn.Font = Enum.Font.GothamBold
-		actBtn.TextSize = 9
-		actBtn.Active = true
-		actBtn.AutoButtonColor = false
-		actBtn.ZIndex = 113
-		actBtn.Parent = body
-		Instance.new("UICorner", actBtn).CornerRadius = UDim.new(0, 5)
+                actBtn = Instance.new("TextButton")
+                actBtn.Size = UDim2.new(1, 0, 0, 22)
+                actBtn.BackgroundColor3 = C.ACCENT_BTN
+                actBtn.Text = actionText
+                actBtn.TextColor3 = Color3.new(1, 1, 1)
+                actBtn.Font = Enum.Font.GothamBold
+                actBtn.TextSize = 9
+                actBtn.Active = true
+                actBtn.AutoButtonColor = false
+                actBtn.ZIndex = 113
+                actBtn.Parent = body
+                Instance.new("UICorner", actBtn).CornerRadius = UDim.new(0, 5)
 
-		H.trackConn(actBtn.MouseButton1Click:Connect(function()
-			local chosen = selector.GetSelected()
-			if not chosen then return end
-			actBtn.Text = "..."
-			local ok, res = pcall(onAction, chosen, actBtn)
-			if not ok then warnf(titleText, "->", tostring(res)) end
-			task.wait(0.35)
-			actBtn.Text = actionText
-		end))
-		return 47
-	end, function(c)
-		c.UpdateInner = function()
-			if not (selector and actBtn) then return end
-			if selector.IsOpen() then
-				selector.ListBox.Visible = true
-				actBtn.Position = UDim2.fromOffset(0, 102)
-				c.Body.Size = UDim2.new(1, -16, 0, 126)
-				c.BodyHeight = 126
-			else
-				selector.ListBox.Visible = false
-				actBtn.Position = UDim2.fromOffset(0, 25)
-				c.Body.Size = UDim2.new(1, -16, 0, 48)
-				c.BodyHeight = 48
-			end
-		end
-		c.UpdateInner()
-	end)
-	card.Selector = selector
-	card.ActionBtn = actBtn
-	return card
+                H.trackConn(actBtn.MouseButton1Click:Connect(function()
+                        local chosen = selector.GetSelected()
+                        if not chosen then return end
+                        actBtn.Text = "..."
+                        local ok, res = pcall(onAction, chosen, actBtn)
+                        if not ok then warnf(titleText, "->", tostring(res)) end
+                        task.wait(0.35)
+                        actBtn.Text = actionText
+                end))
+                return 47
+        end, function(c)
+                c.UpdateInner = function()
+                        if not (selector and actBtn) then return end
+                        if selector.IsOpen() then
+                                selector.ListBox.Visible = true
+                                actBtn.Position = UDim2.fromOffset(0, 102)
+                                c.Body.Size = UDim2.new(1, -16, 0, 126)
+                                c.BodyHeight = 126
+                        else
+                                selector.ListBox.Visible = false
+                                actBtn.Position = UDim2.fromOffset(0, 25)
+                                c.Body.Size = UDim2.new(1, -16, 0, 48)
+                                c.BodyHeight = 48
+                        end
+                end
+                c.UpdateInner()
+        end)
+        card.Selector = selector
+        card.ActionBtn = actBtn
+        return card
 end
 
 pcall(function()
-	UI.addTab("main", "Main")
-	UI.addTab("favorite", "Favorite")
-	UI.addTab("shop", "Shop")
-	UI.addTab("automation", "Automation")
-	UI.addTab("support", "Support")
+        UI.addTab("main", "Main")
+        UI.addTab("favorite", "Favorite")
+        UI.addTab("shop", "Shop")
+        UI.addTab("automation", "Automation")
+        UI.addTab("teleport", "Teleport")
+        UI.addTab("support", "Support")
 end)
 
 pcall(function()
-	local State = H.State
-	local main, badge = UI.MainFrame, UI.PingBadge
+        local State, main, badge = H.State, UI.MainFrame, UI.PingBadge
 
-	local iconMoved, iconStart, iconPos = false, nil, nil
-	local iconPressClock = 0
-	local badgeDrag, badgeStart, badgePos = false, nil, nil
-	local winDrag, winMoved, winStart, winPos = false, false, nil, nil
-	local openFromClickLock = false
+        local iconMoved, iconStart, iconPos = false, nil, nil
+        local iconPressClock = 0
+        local badgeDrag, badgeStart, badgePos = false, nil, nil
+        local winDrag, winMoved, winStart, winPos = false, false, nil, nil
+        local openFromClickLock = false
 
-	local function forceIconVisible()
-		pcall(function()
-			if PlayerGui and sg.Parent ~= PlayerGui then sg.Parent = PlayerGui end
-			sg.Enabled = true
-			icon.Parent = sg
-			icon.Visible = true
-			icon.Active = true
-			clampToScreen(icon, 44, 44)
-		end)
-	end
+        local function forceIconVisible()
+                pcall(function()
+                        if PlayerGui and sg.Parent ~= PlayerGui then sg.Parent = PlayerGui end
+                        sg.Enabled = true
+                        icon.Parent = sg
+                        icon.Visible = true
+                        icon.Active = true
+                        clampToScreen(icon, 44, 44)
+                end)
+        end
 
-	function UI.setOpen(open)
-		State.IsOpen = (open == true)
-		pcall(function()
-			if sg then sg.Enabled = true end
-			if main then main.Visible = State.IsOpen end
-		end)
-		if State.IsOpen then
-			pcall(function() icon.Visible = false end)
-		else
-			forceIconVisible()
-		end
-	end
+        function UI.setOpen(open)
+                State.IsOpen = (open == true)
+                pcall(function()
+                        if sg then sg.Enabled = true end
+                        if main then main.Visible = State.IsOpen end
+                end)
+                if State.IsOpen then
+                        pcall(function() icon.Visible = false end)
+                else
+                        forceIconVisible()
+                end
+        end
 
-	UI.setOpen(false)
-	forceIconVisible()
+        UI.setOpen(false)
+        forceIconVisible()
 
-	local function openHubFromIcon()
-		if openFromClickLock then return end
-		openFromClickLock = true
-		pcall(function()
-			UI.selectTab(State.ActiveTab or "main")
-			UI.setOpen(true)
-		end)
-		task.delay(0.15, function()
-			openFromClickLock = false
-		end)
-	end
+        local function openHubFromIcon()
+                if openFromClickLock then return end
+                openFromClickLock = true
+                pcall(function()
+                        UI.selectTab(State.ActiveTab or "main")
+                        UI.setOpen(true)
+                end)
+                task.delay(0.15, function()
+                        openFromClickLock = false
+                end)
+        end
 
-	if UI.HideBtn then
-		H.trackConn(UI.HideBtn.MouseButton1Click:Connect(function()
-			UI.setOpen(false)
-		end))
-	end
+        if UI.HideBtn then
+                H.trackConn(UI.HideBtn.MouseButton1Click:Connect(function()
+                        UI.setOpen(false)
+                end))
+        end
 
-	H.trackConn(icon.MouseButton1Click:Connect(function()
-		if iconMoved then return end
-		openHubFromIcon()
-	end))
-	if icon.Activated then
-		H.trackConn(icon.Activated:Connect(function()
-			if iconMoved then return end
-			openHubFromIcon()
-		end))
-	end
+        H.trackConn(icon.MouseButton1Click:Connect(function()
+                if iconMoved then return end
+                openHubFromIcon()
+        end))
+        if icon.Activated then
+                H.trackConn(icon.Activated:Connect(function()
+                        if iconMoved then return end
+                        openHubFromIcon()
+                end))
+        end
 
-	local function isPointer(i)
-		return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
-	end
-	local function isMove(i)
-		return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType.MouseMovement
-	end
+        local function isPointer(i)
+                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
+        end
+        local function isMove(i)
+                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType.MouseMovement
+        end
 
-	H.trackConn(icon.InputBegan:Connect(function(i)
-		if isPointer(i) then
-			UI.iconDragging = true
-			iconMoved = false
-			iconStart = i.Position
-			iconPos = icon.Position
-			iconPressClock = os.clock()
-		end
-	end))
-	if badge then
-		H.trackConn(badge.InputBegan:Connect(function(i)
-			if isPointer(i) then
-				badgeDrag = true
-				badgeStart = i.Position
-				badgePos = badge.Position
-			end
-		end))
-	end
-	local function beginWin(i)
-		if isPointer(i) and main then
-			winDrag = true
-			winMoved = false
-			winStart = i.Position
-			winPos = main.Position
-		end
-	end
-	if UI.TopBar then H.trackConn(UI.TopBar.InputBegan:Connect(beginWin)) end
-	if UI.TitleBar then H.trackConn(UI.TitleBar.InputBegan:Connect(beginWin)) end
+        H.trackConn(icon.InputBegan:Connect(function(i)
+                if isPointer(i) then
+                        UI.iconDragging = true
+                        iconMoved = false
+                        iconStart = i.Position
+                        iconPos = icon.Position
+                        iconPressClock = os.clock()
+                end
+        end))
+        if badge then
+                H.trackConn(badge.InputBegan:Connect(function(i)
+                        if isPointer(i) then
+                                badgeDrag = true
+                                badgeStart = i.Position
+                                badgePos = badge.Position
+                        end
+                end))
+        end
+        local function beginWin(i)
+                if isPointer(i) and main then
+                        winDrag = true
+                        winMoved = false
+                        winStart = i.Position
+                        winPos = main.Position
+                end
+        end
+        if UI.TopBar then H.trackConn(UI.TopBar.InputBegan:Connect(beginWin)) end
+        if UI.TitleBar then H.trackConn(UI.TitleBar.InputBegan:Connect(beginWin)) end
 
-	H.trackConn(UserInputService.InputChanged:Connect(function(i)
-		if not isMove(i) then return end
-		if UI.iconDragging and iconStart and iconPos then
-			local d = i.Position - iconStart
-			if d.Magnitude >= 6 then iconMoved = true end
-			if iconMoved then
-				icon.Position = UDim2.fromOffset(iconPos.X.Offset + d.X, iconPos.Y.Offset + d.Y)
-			end
-		elseif badgeDrag and badgeStart and badgePos and badge then
-			local d = i.Position - badgeStart
-			badge.Position = UDim2.fromOffset(badgePos.X.Offset + d.X, badgePos.Y.Offset + d.Y)
-		elseif winDrag and winStart and winPos and main then
-			local d = i.Position - winStart
-			if d.Magnitude >= 4 then winMoved = true end
-			if winMoved then
-				main.Position = UDim2.new(winPos.X.Scale, winPos.X.Offset + d.X, winPos.Y.Scale, winPos.Y.Offset + d.Y)
-			end
-		end
-	end))
+        H.trackConn(UserInputService.InputChanged:Connect(function(i)
+                if not isMove(i) then return end
+                if UI.iconDragging and iconStart and iconPos then
+                        local d = i.Position - iconStart
+                        if d.Magnitude >= 6 then iconMoved = true end
+                        if iconMoved then
+                                icon.Position = UDim2.fromOffset(iconPos.X.Offset + d.X, iconPos.Y.Offset + d.Y)
+                        end
+                elseif badgeDrag and badgeStart and badgePos and badge then
+                        local d = i.Position - badgeStart
+                        badge.Position = UDim2.fromOffset(badgePos.X.Offset + d.X, badgePos.Y.Offset + d.Y)
+                elseif winDrag and winStart and winPos and main then
+                        local d = i.Position - winStart
+                        if d.Magnitude >= 4 then winMoved = true end
+                        if winMoved then
+                                main.Position = UDim2.new(winPos.X.Scale, winPos.X.Offset + d.X, winPos.Y.Scale, winPos.Y.Offset + d.Y)
+                        end
+                end
+        end))
 
-	H.trackConn(UserInputService.InputEnded:Connect(function(i)
-		if not isPointer(i) then return end
-		if UI.iconDragging then
-			local moved = iconMoved
-			UI.iconDragging = false
-			iconStart, iconPos = nil, nil
-			if moved then
-				clampToScreen(icon, 44, 44)
-				if not State.IsOpen then forceIconVisible() end
-			else
-				openHubFromIcon()
-			end
-		end
-		if badgeDrag then
-			badgeDrag, badgeStart, badgePos = false, nil, nil
-		end
-		if winDrag then
-			winDrag, winStart, winPos = false, nil, nil
-		end
-	end))
+        H.trackConn(UserInputService.InputEnded:Connect(function(i)
+                if not isPointer(i) then return end
+                if UI.iconDragging then
+                        local moved = iconMoved
+                        UI.iconDragging = false
+                        iconStart, iconPos = nil, nil
+                        if moved then
+                                clampToScreen(icon, 44, 44)
+                                if not State.IsOpen then forceIconVisible() end
+                        else
+                                openHubFromIcon()
+                        end
+                end
+                if badgeDrag then
+                        badgeDrag, badgeStart, badgePos = false, nil, nil
+                end
+                if winDrag then
+                        winDrag, winStart, winPos = false, nil, nil
+                end
+        end))
 
-	task.spawn(function()
-		while isCurrentRun() do
-			task.wait(0.35)
-			pcall(function()
-				if PlayerGui and sg.Parent ~= PlayerGui then sg.Parent = PlayerGui end
-				sg.Enabled = true
-				if main and main.Visible ~= State.IsOpen then
-					main.Visible = State.IsOpen
-				end
-				if UI.iconDragging and iconPressClock > 0 and (os.clock() - iconPressClock) > 1.2 then
-					UI.iconDragging = false
-					iconStart, iconPos = nil, nil
-				end
-				if not State.IsOpen then
-					forceIconVisible()
-				end
-			end)
-		end
-	end)
+        task.spawn(function()
+                while isCurrentRun() do
+                        task.wait(0.35)
+                        pcall(function()
+                                if PlayerGui and sg.Parent ~= PlayerGui then sg.Parent = PlayerGui end
+                                sg.Enabled = true
+                                if main and main.Visible ~= State.IsOpen then
+                                        main.Visible = State.IsOpen
+                                end
+                                if UI.iconDragging and iconPressClock > 0 and (os.clock() - iconPressClock) > 1.2 then
+                                        UI.iconDragging = false
+                                        iconStart, iconPos = nil, nil
+                                end
+                                if not State.IsOpen then
+                                        forceIconVisible()
+                                end
+                        end)
+                end
+        end)
 end)
 
 pcall(function() UI.selectTab("main") end)
 
 if UI.SearchBox then
-	H.trackConn(UI.SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-		H.State.SearchQuery = UI.SearchBox.Text
-		UI.refresh()
-	end))
+        H.trackConn(UI.SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+                H.State.SearchQuery = UI.SearchBox.Text
+                UI.refresh()
+        end))
 end
 
 H.Remotes = {}
 pcall(function()
-	local pkgs = ReplicatedStorage:FindFirstChild("Packages")
-	local idx = pkgs and pkgs:FindFirstChild("_Index")
-	local snet = idx and idx:FindFirstChild("sleitnick_net@0.2.0")
-	local netFolder = snet and snet:FindFirstChild("net")
+        local pkgs = ReplicatedStorage:FindFirstChild("Packages")
+        local idx = pkgs and pkgs:FindFirstChild("_Index")
+        local snet = idx and idx:FindFirstChild("sleitnick_net@0.2.0")
+        local netFolder = snet and snet:FindFirstChild("net")
 
-	local function getNetRemote(staticName)
-		if not netFolder then return nil end
-		local children = netFolder:GetChildren()
-		for i = 1, #children do
-			local obj = children[i]
-			if obj.Name == staticName then
-				for j = i + 1, math.min(i + 4, #children) do
-					local cand = children[j]
-					if cand and (cand:IsA("RemoteEvent") or cand:IsA("RemoteFunction")) then
-						return cand
-					end
-				end
-				if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-					return obj
-				end
-			end
-		end
-		return nil
-	end
+        local function getNetRemote(staticName)
+                if not netFolder then return nil end
+                local children = netFolder:GetChildren()
+                for i = 1, #children do
+                        local obj = children[i]
+                        if obj.Name == staticName then
+                                for j = i + 1, math.min(i + 4, #children) do
+                                        local cand = children[j]
+                                        if cand and (cand:IsA("RemoteEvent") or cand:IsA("RemoteFunction")) then
+                                                return cand
+                                        end
+                                end
+                                if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                                        return obj
+                                end
+                        end
+                end
+                return nil
+        end
 
-	H.Remotes = {
-		Cancel = getNetRemote("RF/CancelFishingInputs"),
-		Charge = getNetRemote("RF/ChargeFishingRod"),
-		Minigame = getNetRemote("RF/RequestFishingMinigameStarted"),
-		Catch = getNetRemote("RE/CatchFishCompleted"),
-		SellAll = getNetRemote("RF/SellAllItems"),
-		SellItem = getNetRemote("RF/SellItem"),
-		FishCaught = getNetRemote("RE/FishCaught"),
-		ObtainedNotif = getNetRemote("RE/ObtainedNewFishNotification"),
-		CastPulseRE = netFolder and netFolder:FindFirstChild("RE/14d2402e6630084cf917b80b55835f7e72806fd0bc7785ddef0781d2003a2e2e"),
-		BuyRod = getNetRemote("RF/PurchaseFishingRod"),
-		BuyBait = getNetRemote("RF/PurchaseBait"),
-		BuyCharm = getNetRemote("RF/PurchaseCharm"),
-		BuyMerchant = getNetRemote("RF/PurchaseMarketItem"),
-	}
+        H.Remotes = {
+                Cancel = getNetRemote("RF/CancelFishingInputs"),
+                Charge = getNetRemote("RF/ChargeFishingRod"),
+                Minigame = getNetRemote("RF/RequestFishingMinigameStarted"),
+                Catch = getNetRemote("RE/CatchFishCompleted"),
+                SellAll = getNetRemote("RF/SellAllItems"),
+                SellItem = getNetRemote("RF/SellItem"),
+                FishCaught = getNetRemote("RE/FishCaught"),
+                ObtainedNotif = getNetRemote("RE/ObtainedNewFishNotification"),
+                CastPulseRE = netFolder and netFolder:FindFirstChild("RE/14d2402e6630084cf917b80b55835f7e72806fd0bc7785ddef0781d2003a2e2e"),
+                BuyRod = getNetRemote("RF/PurchaseFishingRod"),
+                BuyBait = getNetRemote("RF/PurchaseBait"),
+                BuyCharm = getNetRemote("RF/PurchaseCharm"),
+                BuyMerchant = getNetRemote("RF/PurchaseMarketItem"),
+        }
 
-	local function markCaught() H.recentCatch = true end
-	local R = H.Remotes
-	if R.FishCaught and R.FishCaught:IsA("RemoteEvent") then
-		H.trackConn(R.FishCaught.OnClientEvent:Connect(markCaught))
-	end
-	if R.ObtainedNotif and R.ObtainedNotif:IsA("RemoteEvent") then
-		H.trackConn(R.ObtainedNotif.OnClientEvent:Connect(markCaught))
-	end
+        local function markCaught() H.recentCatch = true end
+        local R = H.Remotes
+        if R.FishCaught and R.FishCaught:IsA("RemoteEvent") then
+                H.trackConn(R.FishCaught.OnClientEvent:Connect(markCaught))
+        end
+        if R.ObtainedNotif and R.ObtainedNotif:IsA("RemoteEvent") then
+                H.trackConn(R.ObtainedNotif.OnClientEvent:Connect(markCaught))
+        end
 end)
 
 pcall(function()
-	local State, R = H.State, H.Remotes
+        local State, R = H.State, H.Remotes
 
-	local function hasCharacterReady()
-		local char = LocalPlayer and LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		return char ~= nil and hum ~= nil and hum.Health > 0 and hrp ~= nil
-	end
+        local function hasCharacterReady()
+                local char = LocalPlayer and LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                return char ~= nil and hum ~= nil and hum.Health > 0 and hrp ~= nil
+        end
 
-	function H.resetServerFishingState()
-		local rem = R.Cancel
-		if not rem then return end
-		pcall(function()
-			if rem:IsA("RemoteFunction") then rem:InvokeServer()
-			elseif rem:IsA("RemoteEvent") then rem:FireServer() end
-		end)
-	end
+        function H.resetServerFishingState()
+                local rem = R.Cancel
+                if not rem then return end
+                pcall(function()
+                        if rem:IsA("RemoteFunction") then rem:InvokeServer()
+                        elseif rem:IsA("RemoteEvent") then rem:FireServer() end
+                end)
+        end
 
-	local function waitSession(duration, flagKey, sid)
-		if duration <= 0 then
-			return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
-		end
-		local deadline = os.clock() + duration
-		while isCurrentRun() and State[flagKey] and (H.sessionId == sid) and os.clock() < deadline do
-			task.wait()
-		end
-		return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
-	end
+        local function waitSession(duration, flagKey, sid)
+                if duration <= 0 then
+                        return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
+                end
+                local deadline = os.clock() + duration
+                while isCurrentRun() and State[flagKey] and (H.sessionId == sid) and os.clock() < deadline do
+                        task.wait()
+                end
+                return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
+        end
 
-	local function getCastParams()
-		return State.Angle, (State.StablePerfection and State.PerfectPower or State.GoodPower)
-	end
+        local function getCastParams()
+                return State.Angle, (State.StablePerfection and State.PerfectPower or State.GoodPower)
+        end
 
-	local function doCast(castAngle, castPower)
-		if not R.Minigame then return false end
-		local okCast, res = false, nil
-		if R.Minigame:IsA("RemoteFunction") then
-			okCast, res = pcall(function()
-				return R.Minigame:InvokeServer(castAngle, castPower, workspace:GetServerTimeNow())
-			end)
-		elseif R.Minigame:IsA("RemoteEvent") then
-			okCast = pcall(function()
-				R.Minigame:FireServer(castAngle, castPower, workspace:GetServerTimeNow())
-			end)
-		end
-		return okCast and res ~= false
-	end
+        local function doCast(castAngle, castPower)
+                if not R.Minigame then return false end
+                local okCast, res = false, nil
+                if R.Minigame:IsA("RemoteFunction") then
+                        okCast, res = pcall(function()
+                                return R.Minigame:InvokeServer(castAngle, castPower, workspace:GetServerTimeNow())
+                        end)
+                elseif R.Minigame:IsA("RemoteEvent") then
+                        okCast = pcall(function()
+                                R.Minigame:FireServer(castAngle, castPower, workspace:GetServerTimeNow())
+                        end)
+                end
+                return okCast and res ~= false
+        end
 
-	local function preCast()
-		if R.CastPulseRE and R.CastPulseRE:IsA("RemoteEvent") then
-			pcall(function() R.CastPulseRE:FireServer(1) end)
-		end
-		if R.Charge and R.Charge:IsA("RemoteFunction") then
-			pcall(function() R.Charge:InvokeServer() end)
-		end
-	end
+        local function preCast()
+                if R.CastPulseRE and R.CastPulseRE:IsA("RemoteEvent") then
+                        pcall(function() R.CastPulseRE:FireServer(1) end)
+                end
+                if R.Charge and R.Charge:IsA("RemoteFunction") then
+                        pcall(function() R.Charge:InvokeServer() end)
+                end
+        end
 
-	local function triggerFastReelPulse(sid)
-		if not (R.Minigame and R.Catch) then State.Status = "Remote missing!" return end
-		if not hasCharacterReady() then State.Status = "Waiting character..." return end
+        local function triggerFastReelPulse(sid)
+                if not (R.Minigame and R.Catch) then State.Status = "Remote missing!" return end
+                if not hasCharacterReady() then State.Status = "Waiting character..." return end
 
-		local isPerfect = State.StablePerfection
-		local fCast = math.max(0.001, tonumber(State.FastCastDelay) or 0.05)
-		local fCatch = math.max(0.001, tonumber(State.FastCatchDelay) or 0.12)
-		local a, p = getCastParams()
+                local isPerfect = State.StablePerfection
+                local fCast = math.max(0.001, tonumber(State.FastCastDelay) or 0.05)
+                local fCatch = math.max(0.001, tonumber(State.FastCatchDelay) or 0.12)
+                local a, p = getCastParams()
 
-		preCast()
-		if not waitSession(fCast, "FastReel", sid) then return end
+                preCast()
+                if not waitSession(fCast, "FastReel", sid) then return end
 
-		if not doCast(a, p) then
-			State.Status = "Cast skipped"
-			if isPerfect then H.resetServerFishingState() end
-			return
-		end
+                if not doCast(a, p) then
+                        State.Status = "Cast skipped"
+                        if isPerfect then H.resetServerFishingState() end
+                        return
+                end
 
-		if not waitSession(fCatch, "FastReel", sid) then return end
+                if not waitSession(fCatch, "FastReel", sid) then return end
 
-		H.recentCatch = false
-		pcall(function() R.Catch:FireServer() end)
+                H.recentCatch = false
+                pcall(function() R.Catch:FireServer() end)
 
-		local deadline = os.clock() + (isPerfect and 0.18 or 0.08)
-		while isCurrentRun() and State.FastReel and (H.sessionId == sid) and not H.recentCatch and os.clock() < deadline do
-			task.wait()
-		end
+                local deadline = os.clock() + (isPerfect and 0.18 or 0.08)
+                while isCurrentRun() and State.FastReel and (H.sessionId == sid) and not H.recentCatch and os.clock() < deadline do
+                        task.wait()
+                end
 
-		if H.recentCatch then
-			State.CaughtCount = State.CaughtCount + 1
-			State.Status = isPerfect and string.format("Perfect Caught! (%.3fs)", fCatch) or string.format("Good Caught! (%.3fs)", fCatch)
-		else
-			State.Status = isPerfect and string.format("Perfect Reel (%.3fs)", fCatch) or string.format("Good Reel (%.3fs)", fCatch)
-		end
-	end
+                if H.recentCatch then
+                        State.CaughtCount = State.CaughtCount + 1
+                        State.Status = isPerfect and string.format("Perfect Caught! (%.3fs)", fCatch) or string.format("Good Caught! (%.3fs)", fCatch)
+                else
+                        State.Status = isPerfect and string.format("Perfect Reel (%.3fs)", fCatch) or string.format("Good Reel (%.3fs)", fCatch)
+                end
+        end
 
-	local function doSingleFishCycle(sid)
-		if not (R.Minigame and R.Catch) then State.Status = "Remote missing!" return end
-		if not hasCharacterReady() then State.Status = "Waiting character..." return end
+        local function doSingleFishCycle(sid)
+                if not (R.Minigame and R.Catch) then State.Status = "Remote missing!" return end
+                if not hasCharacterReady() then State.Status = "Waiting character..." return end
 
-		local isPerfect = State.StablePerfection
-		local cDelay = math.max(isPerfect and 0.06 or 0.04, tonumber(State.CastDelay) or 0.25)
-		local kDelay = math.max(isPerfect and 0.20 or 0.10, tonumber(State.CatchDelay) or 2.60)
-		local a, p = getCastParams()
+                local isPerfect = State.StablePerfection
+                local cDelay = math.max(isPerfect and 0.06 or 0.04, tonumber(State.CastDelay) or 0.25)
+                local kDelay = math.max(isPerfect and 0.20 or 0.10, tonumber(State.CatchDelay) or 2.60)
+                local a, p = getCastParams()
 
-		State.Status = string.format("Casting (%.2fs)...", cDelay)
-		preCast()
-		if not waitSession(cDelay, "AutoFish", sid) then return end
+                State.Status = string.format("Casting (%.2fs)...", cDelay)
+                preCast()
+                if not waitSession(cDelay, "AutoFish", sid) then return end
 
-		if not doCast(a, p) then
-			State.Status = "Cast failed / skipped"
-			if isPerfect then H.resetServerFishingState() end
-			return
-		end
+                if not doCast(a, p) then
+                        State.Status = "Cast failed / skipped"
+                        if isPerfect then H.resetServerFishingState() end
+                        return
+                end
 
-		State.Status = string.format("Waiting bite (%.2fs)...", kDelay)
-		if not waitSession(kDelay, "AutoFish", sid) then return end
+                State.Status = string.format("Waiting bite (%.2fs)...", kDelay)
+                if not waitSession(kDelay, "AutoFish", sid) then return end
 
-		State.Status = "Catching..."
-		H.recentCatch = false
-		pcall(function()
-			if R.Catch:IsA("RemoteEvent") then R.Catch:FireServer()
-			elseif R.Catch:IsA("RemoteFunction") then R.Catch:InvokeServer() end
-		end)
+                State.Status = "Catching..."
+                H.recentCatch = false
+                pcall(function()
+                        if R.Catch:IsA("RemoteEvent") then R.Catch:FireServer()
+                        elseif R.Catch:IsA("RemoteFunction") then R.Catch:InvokeServer() end
+                end)
 
-		local maxCheck = isPerfect and 0.40 or 0.25
-		local elapsed = 0
-		while isCurrentRun() and State.AutoFish and (H.sessionId == sid) and not H.recentCatch and elapsed < maxCheck do
-			elapsed = elapsed + task.wait(0.05)
-		end
+                local maxCheck = isPerfect and 0.40 or 0.25
+                local elapsed = 0
+                while isCurrentRun() and State.AutoFish and (H.sessionId == sid) and not H.recentCatch and elapsed < maxCheck do
+                        elapsed = elapsed + task.wait(0.05)
+                end
 
-		if H.recentCatch then
-			State.CaughtCount = State.CaughtCount + 1
-			State.Status = isPerfect and "Perfect Caught!" or "Good Caught!"
-		else
-			State.Status = isPerfect and string.format("Perfect Fish (%.2fs)", kDelay) or string.format("Good Fish (%.2fs)", kDelay)
-		end
-	end
+                if H.recentCatch then
+                        State.CaughtCount = State.CaughtCount + 1
+                        State.Status = isPerfect and "Perfect Caught!" or "Good Caught!"
+                else
+                        State.Status = isPerfect and string.format("Perfect Fish (%.2fs)", kDelay) or string.format("Good Fish (%.2fs)", kDelay)
+                end
+        end
 
-	function H.setFishingMode(modeName, enabled)
-		H.sessionId = H.sessionId + 1
-		H.needsSessionReset = true
-		if modeName == "AutoFish" then
-			State.AutoFish = enabled
-			if enabled and State.FastReel then
-				State.FastReel = false
-				if H.ctrl.fastReel then H.ctrl.fastReel.SetState(false) end
-			end
-		elseif modeName == "FastReel" then
-			State.FastReel = enabled
-			if enabled and State.AutoFish then
-				State.AutoFish = false
-				if H.ctrl.autoFish then H.ctrl.autoFish.SetState(false) end
-			end
-		end
-	end
+        function H.setFishingMode(modeName, enabled)
+                H.sessionId = H.sessionId + 1
+                H.needsSessionReset = true
+                if modeName == "AutoFish" then
+                        State.AutoFish = enabled
+                        if enabled and State.FastReel then
+                                State.FastReel = false
+                                if H.ctrl.fastReel then H.ctrl.fastReel.SetState(false) end
+                        end
+                elseif modeName == "FastReel" then
+                        State.FastReel = enabled
+                        if enabled and State.AutoFish then
+                                State.AutoFish = false
+                                if H.ctrl.autoFish then H.ctrl.autoFish.SetState(false) end
+                        end
+                end
+        end
 
-	local wasActive = false
-	task.spawn(function()
-		while isCurrentRun() do
-			local ok, err = pcall(function()
-				if State.AutoFish then
-					wasActive = true
-					local sid = H.sessionId
-					if H.needsSessionReset then
-						H.needsSessionReset = false
-						H.resetServerFishingState()
-						task.wait(0.03)
-					end
-					if State.AutoFish and sid == H.sessionId then
-						doSingleFishCycle(sid)
-						local minW = State.StablePerfection and 0.03 or 0.02
-						local w = math.max(minW, tonumber(State.LoopDelay) or 0)
-						waitSession(w, "AutoFish", sid)
-					end
-				elseif State.FastReel then
-					wasActive = true
-					local sid = H.sessionId
-					if H.needsSessionReset then
-						H.needsSessionReset = false
-						H.resetServerFishingState()
-						task.wait(0.02)
-					end
-					if State.FastReel and sid == H.sessionId then
-						triggerFastReelPulse(sid)
-						waitSession(math.max(0.001, tonumber(State.LoopDelay) or 0.03), "FastReel", sid)
-					end
-				else
-					if wasActive then
-						wasActive = false
-						H.resetServerFishingState()
-					end
-					State.Status = "Idle"
-					task.wait(0.05)
-				end
-			end)
-			if not ok then
-				warnf("fishing loop ->", tostring(err))
-				task.wait(0.5)
-			end
-		end
-	end)
+        local wasActive = false
+        task.spawn(function()
+                while isCurrentRun() do
+                        local ok, err = pcall(function()
+                                if State.AutoFish then
+                                        wasActive = true
+                                        local sid = H.sessionId
+                                        if H.needsSessionReset then
+                                                H.needsSessionReset = false
+                                                H.resetServerFishingState()
+                                                task.wait(0.03)
+                                        end
+                                        if State.AutoFish and sid == H.sessionId then
+                                                doSingleFishCycle(sid)
+                                                local minW = State.StablePerfection and 0.03 or 0.02
+                                                local w = math.max(minW, tonumber(State.LoopDelay) or 0)
+                                                waitSession(w, "AutoFish", sid)
+                                        end
+                                elseif State.FastReel then
+                                        wasActive = true
+                                        local sid = H.sessionId
+                                        if H.needsSessionReset then
+                                                H.needsSessionReset = false
+                                                H.resetServerFishingState()
+                                                task.wait(0.02)
+                                        end
+                                        if State.FastReel and sid == H.sessionId then
+                                                triggerFastReelPulse(sid)
+                                                waitSession(math.max(0.001, tonumber(State.LoopDelay) or 0.03), "FastReel", sid)
+                                        end
+                                else
+                                        if wasActive then
+                                                wasActive = false
+                                                H.resetServerFishingState()
+                                        end
+                                        State.Status = "Idle"
+                                        task.wait(0.05)
+                                end
+                        end)
+                        if not ok then
+                                warnf("fishing loop ->", tostring(err))
+                                task.wait(0.5)
+                        end
+                end
+        end)
 end)
 
 pcall(function()
-	local State, R = H.State, H.Remotes
-	local ItemMetaById, metaBuilt = {}, false
-	local busy = false
+        local State, R = H.State, H.Remotes
+        local ItemMetaById, metaBuilt = {}, false
+        local busy = false
 
-	local function ensureMeta()
-		if metaBuilt then return end
-		metaBuilt = true
-		pcall(function()
-			local folder = ReplicatedStorage:FindFirstChild("Items")
-			if not folder then return end
-			for _, m in ipairs(folder:GetDescendants()) do
-				if m:IsA("ModuleScript") then
-					local ok, d = pcall(require, m)
-					if ok and type(d) == "table" and type(d.Data) == "table" then
-						local id = tonumber(d.Data.Id)
-						if id then
-							ItemMetaById[id] = {
-								name = H.trim(d.Data.Name or m.Name),
-								tier = tonumber(d.Data.Tier),
-								id = id,
-								tradeLocked = d.TradeLocked == true,
-							}
-						end
-					end
-				end
-			end
-		end)
-	end
+        local function ensureMeta()
+                if metaBuilt then return end
+                metaBuilt = true
+                pcall(function()
+                        local folder = ReplicatedStorage:FindFirstChild("Items")
+                        if not folder then return end
+                        for _, m in ipairs(folder:GetDescendants()) do
+                                if m:IsA("ModuleScript") then
+                                        local ok, d = pcall(require, m)
+                                        if ok and type(d) == "table" and type(d.Data) == "table" then
+                                                local id = tonumber(d.Data.Id)
+                                                if id then
+                                                        ItemMetaById[id] = {
+                                                                name = H.trim(d.Data.Name or m.Name),
+                                                                tier = tonumber(d.Data.Tier),
+                                                                id = id,
+                                                                tradeLocked = d.TradeLocked == true,
+                                                        }
+                                                end
+                                        end
+                                end
+                        end
+                end)
+        end
 
-	local function getProfileData()
-		local ctrl = ReplicatedStorage:FindFirstChild("Controllers")
-		local mod = ctrl and ctrl:FindFirstChild("InventoryController")
-		if mod and mod:IsA("ModuleScript") and type(debug) == "table" and type(debug.getupvalues) == "function" then
-			local ok, ic = pcall(require, mod)
-			if ok and type(ic) == "table" then
-				for _, fnName in ipairs({ "Start", "Init" }) do
-					local fn = ic[fnName]
-					if type(fn) == "function" then
-						local okU, upvs = pcall(debug.getupvalues, fn)
-						if okU and type(upvs) == "table" then
-							for _, upv in pairs(upvs) do
-								if type(upv) == "table" and type(upv.Data) == "table" and type(upv.Data.Inventory) == "table" then
-									return upv.Data
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-		return nil
-	end
+        local function getProfileData()
+                local ctrl = ReplicatedStorage:FindFirstChild("Controllers")
+                local mod = ctrl and ctrl:FindFirstChild("InventoryController")
+                if mod and mod:IsA("ModuleScript") and type(debug) == "table" and type(debug.getupvalues) == "function" then
+                        local ok, ic = pcall(require, mod)
+                        if ok and type(ic) == "table" then
+                                for _, fnName in ipairs({ "Start", "Init" }) do
+                                        local fn = ic[fnName]
+                                        if type(fn) == "function" then
+                                                local okU, upvs = pcall(debug.getupvalues, fn)
+                                                if okU and type(upvs) == "table" then
+                                                        for _, upv in pairs(upvs) do
+                                                                if type(upv) == "table" and type(upv.Data) == "table" and type(upv.Data.Inventory) == "table" then
+                                                                        return upv.Data
+                                                                end
+                                                        end
+                                                end
+                                        end
+                                end
+                        end
+                end
+                return nil
+        end
 
-	local function collect(targetTier)
-		local pd = getProfileData()
-		local items = pd and pd.Inventory and pd.Inventory.Items
-		if type(items) ~= "table" then return nil end
-		ensureMeta()
+        local function collect(targetTier)
+                local pd = getProfileData()
+                local items = pd and pd.Inventory and pd.Inventory.Items
+                if type(items) ~= "table" then return nil end
+                ensureMeta()
 
-		local equipped = {}
-		for _, k in ipairs({ "EquippedId", "EquippedSkinUUID", "EquippedBaitUUID", "EquippedPetUUID" }) do
-			local v = pd[k]
-			if type(v) == "string" and v ~= "" then equipped[v] = true end
-		end
+                local equipped = {}
+                for _, k in ipairs({ "EquippedId", "EquippedSkinUUID", "EquippedBaitUUID", "EquippedPetUUID" }) do
+                        local v = pd[k]
+                        if type(v) == "string" and v ~= "" then equipped[v] = true end
+                end
 
-		local targets = {}
-		for _, e in pairs(items) do
-			if type(e) == "table" then
-				local uuid = tostring(e.UUID or "")
-				local id = tonumber(e.Id)
-				if uuid ~= "" and id and e.Favorited ~= true and not equipped[uuid] then
-					local meta = ItemMetaById[id]
-					if meta and not meta.tradeLocked and (targetTier == nil or meta.tier == targetTier) then
-						table.insert(targets, uuid)
-					end
-				end
-			end
-		end
-		return targets
-	end
+                local targets = {}
+                for _, e in pairs(items) do
+                        if type(e) == "table" then
+                                local uuid = tostring(e.UUID or "")
+                                local id = tonumber(e.Id)
+                                if uuid ~= "" and id and e.Favorited ~= true and not equipped[uuid] then
+                                        local meta = ItemMetaById[id]
+                                        if meta and not meta.tradeLocked and (targetTier == nil or meta.tier == targetTier) then
+                                                table.insert(targets, uuid)
+                                        end
+                                end
+                        end
+                end
+                return targets
+        end
 
-	local function sellByRarity(tier, label)
-		if not R.SellItem or not R.SellItem:IsA("RemoteFunction") then
-			State.Status = "SellItem missing!"
-			return false, 0
-		end
-		local targets = collect(tier)
-		if not targets then State.Status = "Inventory.Items missing!" return false, 0 end
-		local total = #targets
-		if total == 0 then State.Status = string.format("0 match (%s)", label) return true, 0 end
+        local function sellByRarity(tier, label)
+                if not R.SellItem or not R.SellItem:IsA("RemoteFunction") then
+                        State.Status = "SellItem missing!"
+                        return false, 0
+                end
+                local targets = collect(tier)
+                if not targets then State.Status = "Inventory.Items missing!" return false, 0 end
+                local total = #targets
+                if total == 0 then State.Status = string.format("0 match (%s)", label) return true, 0 end
 
-		local sold, done = 0, 0
-		for _, uuid in ipairs(targets) do
-			if not isCurrentRun() then break end
-			task.spawn(function()
-				local ok, ret = pcall(function() return R.SellItem:InvokeServer(uuid) end)
-				if ok and ret ~= false then sold = sold + 1 end
-				done = done + 1
-			end)
-		end
+                local sold, done = 0, 0
+                for _, uuid in ipairs(targets) do
+                        if not isCurrentRun() then break end
+                        task.spawn(function()
+                                local ok, ret = pcall(function() return R.SellItem:InvokeServer(uuid) end)
+                                if ok and ret ~= false then sold = sold + 1 end
+                                done = done + 1
+                        end)
+                end
 
-		local deadline = os.clock() + 0.45
-		while isCurrentRun() and done < total and os.clock() < deadline do
-			task.wait(0.02)
-		end
-		local final = (sold > 0) and sold or done
-		State.Status = string.format("Sold %d (%s)", final, label)
-		return true, final
-	end
+                local deadline = os.clock() + 0.45
+                while isCurrentRun() and done < total and os.clock() < deadline do
+                        task.wait(0.02)
+                end
+                local final = (sold > 0) and sold or done
+                State.Status = string.format("Sold %d (%s)", final, label)
+                return true, final
+        end
 
-	function H.sellNow()
-		if busy then return false, 0 end
-		busy = true
-		local ok, res1, res2 = pcall(function()
-			local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
-			if opt and opt.tier ~= nil then
-				return sellByRarity(opt.tier, opt.label)
-			end
-			if not R.SellAll or not R.SellAll:IsA("RemoteFunction") then
-				State.Status = "SellAll missing!"
-				return false, 0
-			end
-			local okCall = pcall(function() return R.SellAll:InvokeServer() end)
-			State.Status = okCall and "Sold All!" or "Sell Error"
-			return okCall, 0
-		end)
-		busy = false
-		if not ok then return false, 0 end
-		return res1 == true, res2 or 0
-	end
+        function H.sellNow()
+                if busy then return false, 0 end
+                busy = true
+                local ok, res1, res2 = pcall(function()
+                        local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
+                        if opt and opt.tier ~= nil then
+                                return sellByRarity(opt.tier, opt.label)
+                        end
+                        if not R.SellAll or not R.SellAll:IsA("RemoteFunction") then
+                                State.Status = "SellAll missing!"
+                                return false, 0
+                        end
+                        local okCall = pcall(function() return R.SellAll:InvokeServer() end)
+                        State.Status = okCall and "Sold All!" or "Sell Error"
+                        return okCall, 0
+                end)
+                busy = false
+                if not ok then return false, 0 end
+                return res1 == true, res2 or 0
+        end
 
-	task.spawn(function()
-		while isCurrentRun() do
-			local target = math.max(1, tonumber(State.SellInterval) or 25)
-			local elapsed = 0
-			while isCurrentRun() and elapsed < target do
-				target = math.max(1, tonumber(State.SellInterval) or 25)
-				elapsed = elapsed + task.wait(0.25)
-			end
-			if isCurrentRun() and State.AutoSell then
-				State.Status = "Auto Selling..."
-				pcall(H.sellNow)
-			end
-		end
-	end)
+        task.spawn(function()
+                while isCurrentRun() do
+                        local target = math.max(1, tonumber(State.SellInterval) or 25)
+                        local elapsed = 0
+                        while isCurrentRun() and elapsed < target do
+                                target = math.max(1, tonumber(State.SellInterval) or 25)
+                                elapsed = elapsed + task.wait(0.25)
+                        end
+                        if isCurrentRun() and State.AutoSell then
+                                State.Status = "Auto Selling..."
+                                pcall(H.sellNow)
+                        end
+                end
+        end)
 
-	task.spawn(function()
-		while isCurrentRun() do
-			task.wait(0.8)
-			if isCurrentRun() and State.AutoSellByCount and not busy then
-				pcall(function()
-					local need = math.max(1, math.floor(tonumber(State.SellCountTarget) or 50))
-					local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
-					local t = collect(opt and opt.tier or nil)
-					if t and #t >= need then
-						State.Status = string.format("Count %d/%d -> Selling...", #t, need)
-						H.sellNow()
-						task.wait(1.0)
-					end
-				end)
-			end
-		end
-	end)
+        task.spawn(function()
+                while isCurrentRun() do
+                        task.wait(0.8)
+                        if isCurrentRun() and State.AutoSellByCount and not busy then
+                                pcall(function()
+                                        local need = math.max(1, math.floor(tonumber(State.SellCountTarget) or 50))
+                                        local opt = H.RarityOptions[State.SelectedRarityIndex] or H.RarityOptions[1]
+                                        local t = collect(opt and opt.tier or nil)
+                                        if t and #t >= need then
+                                                State.Status = string.format("Count %d/%d -> Selling...", #t, need)
+                                                H.sellNow()
+                                                task.wait(1.0)
+                                        end
+                                end)
+                        end
+                end
+        end)
 end)
 
 pcall(function()
-	local State, R = H.State, H.Remotes
+        local State, R = H.State, H.Remotes
 
-	function H.loadMerchantStock()
-		local entries = {}
-		pcall(function()
-			if not PlayerGui then return end
-			local seen = {}
-			local root = PlayerGui:FindFirstChild("Merchant")
-			local holder = root and root:FindFirstChild("Items", true)
-			local sf = holder and holder:FindFirstChildOfClass("ScrollingFrame")
-			if not sf then return end
-			for _, card in ipairs(sf:GetChildren()) do
-				if card:IsA("GuiObject") and card.Visible and card.Name ~= "Mysterious Crate" then
-					local nameLbl = card:FindFirstChild("ItemName", true)
-					local priceLbl = card:FindFirstChild("Price", true)
-					local ownedObj = card:FindFirstChild("Owned", true)
-					local itemName = nameLbl and H.trim(nameLbl.Text) or ""
-					local priceText = priceLbl and H.trim(priceLbl.Text) or ""
-					local owned = (ownedObj and ownedObj:IsA("GuiObject") and ownedObj.Visible) or false
+        function H.loadMerchantStock()
+                local entries = {}
+                pcall(function()
+                        if not PlayerGui then return end
+                        local seen = {}
+                        local root = PlayerGui:FindFirstChild("Merchant")
+                        local holder = root and root:FindFirstChild("Items", true)
+                        local sf = holder and holder:FindFirstChildOfClass("ScrollingFrame")
+                        if not sf then return end
+                        for _, card in ipairs(sf:GetChildren()) do
+                                if card:IsA("GuiObject") and card.Visible and card.Name ~= "Mysterious Crate" then
+                                        local nameLbl = card:FindFirstChild("ItemName", true)
+                                        local priceLbl = card:FindFirstChild("Price", true)
+                                        local ownedObj = card:FindFirstChild("Owned", true)
+                                        local itemName = nameLbl and H.trim(nameLbl.Text) or ""
+                                        local priceText = priceLbl and H.trim(priceLbl.Text) or ""
+                                        local owned = (ownedObj and ownedObj:IsA("GuiObject") and ownedObj.Visible) or false
 
-					if itemName ~= "" and itemName ~= "Item Name" and itemName ~= "Mystery" then
-						local key = string.lower(itemName)
-						if not seen[key] then
-							seen[key] = true
-							local meta = H.MerchantCatalogMap[key]
-							if priceText == "" and meta and meta.price > 0 then priceText = H.fmt(meta.price) end
-							if priceText == "" then priceText = "?" end
-							table.insert(entries, {
-								name = itemName,
-								buyArg = (meta and meta.id) or itemName,
-								label = string.format("%s - %s%s", itemName, priceText, owned and " [Owned]" or ""),
-							})
-						end
-					end
-				end
-			end
-		end)
-		if #entries == 0 then return H.MerchantFallback end
-		return entries
-	end
+                                        if itemName ~= "" and itemName ~= "Item Name" and itemName ~= "Mystery" then
+                                                local key = string.lower(itemName)
+                                                if not seen[key] then
+                                                        seen[key] = true
+                                                        local meta = H.MerchantCatalogMap[key]
+                                                        if priceText == "" and meta and meta.price > 0 then priceText = H.fmt(meta.price) end
+                                                        if priceText == "" then priceText = "?" end
+                                                        table.insert(entries, {
+                                                                name = itemName,
+                                                                buyArg = (meta and meta.id) or itemName,
+                                                                label = string.format("%s - %s%s", itemName, priceText, owned and " [Owned]" or ""),
+                                                        })
+                                                end
+                                        end
+                                end
+                        end
+                end)
+                if #entries == 0 then return H.MerchantFallback end
+                return entries
+        end
 
-	H.ShopMerchant = H.loadMerchantStock()
-	State.ShopMerchant = H.ShopMerchant[1].name
+        H.ShopMerchant = H.loadMerchantStock()
+        State.ShopMerchant = H.ShopMerchant[1].name
 
-	function H.buyRodById(rodId, hint)
-		local remote = R.BuyRod
-		if not remote then State.Status = "Buy Rod remote missing!" return false end
-		local numId = tonumber(rodId)
-		if not numId then State.Status = "Buy Rod: ID tidak valid!" return false end
-		local show = H.trim(hint)
-		if show == "" then show = tostring(numId) end
+        function H.buyRodById(rodId, hint)
+                local remote = R.BuyRod
+                if not remote then State.Status = "Buy Rod remote missing!" return false end
+                local numId = tonumber(rodId)
+                if not numId then State.Status = "Buy Rod: ID tidak valid!" return false end
+                local show = H.trim(hint)
+                if show == "" then show = tostring(numId) end
 
-		local ok, result = pcall(function()
-			if remote:IsA("RemoteFunction") then return remote:InvokeServer(numId)
-			elseif remote:IsA("RemoteEvent") then remote:FireServer(numId) return true end
-			return false
-		end)
-		if ok and result == true then
-			State.Status = string.format("Buy Rod: %s (#%d) -> true", show, numId)
-			return true
-		elseif ok then
-			State.Status = string.format("Buy Rod: %s (#%d) -> %s", show, numId, tostring(result))
-			return false
-		end
-		State.Status = string.format("Buy Rod: %s (#%d) err", show, numId)
-		return false
-	end
+                local ok, result = pcall(function()
+                        if remote:IsA("RemoteFunction") then return remote:InvokeServer(numId)
+                        elseif remote:IsA("RemoteEvent") then remote:FireServer(numId) return true end
+                        return false
+                end)
+                if ok and result == true then
+                        State.Status = string.format("Buy Rod: %s (#%d) -> true", show, numId)
+                        return true
+                elseif ok then
+                        State.Status = string.format("Buy Rod: %s (#%d) -> %s", show, numId, tostring(result))
+                        return false
+                end
+                State.Status = string.format("Buy Rod: %s (#%d) err", show, numId)
+                return false
+        end
 
-	function H.tryPurchase(remote, label, rawValue, hint, extraSlot)
-		if not remote then State.Status = label .. " remote missing!" return false end
-		local val = H.trim(rawValue)
-		if val == "" then State.Status = label .. ": pilih item dulu!" return false end
-		local show = H.trim(hint)
-		if show == "" then show = val end
+        function H.tryPurchase(remote, label, rawValue, hint, extraSlot)
+                if not remote then State.Status = label .. " remote missing!" return false end
+                local val = H.trim(rawValue)
+                if val == "" then State.Status = label .. ": pilih item dulu!" return false end
+                local show = H.trim(hint)
+                if show == "" then show = val end
 
-		local asNum = tonumber(val)
-		local candidates = {
-			{ val }, { { Item = val } }, { { Name = val } }, { { Id = val } }, { { Identifier = val } },
-		}
-		if show ~= val then table.insert(candidates, { show }) end
-		if extraSlot and tonumber(extraSlot) then table.insert(candidates, { tonumber(extraSlot) }) end
-		if asNum then
-			table.insert(candidates, 1, { asNum })
-			table.insert(candidates, 2, { { Id = asNum } })
-			table.insert(candidates, 3, { { ItemId = asNum } })
-		end
+                local asNum = tonumber(val)
+                local candidates = {
+                        { val }, { { Item = val } }, { { Name = val } }, { { Id = val } }, { { Identifier = val } },
+                }
+                if show ~= val then table.insert(candidates, { show }) end
+                if extraSlot and tonumber(extraSlot) then table.insert(candidates, { tonumber(extraSlot) }) end
+                if asNum then
+                        table.insert(candidates, 1, { asNum })
+                        table.insert(candidates, 2, { { Id = asNum } })
+                        table.insert(candidates, 3, { { ItemId = asNum } })
+                end
 
-		for _, args in ipairs(candidates) do
-			local ok, result = pcall(function()
-				if remote:IsA("RemoteFunction") then return remote:InvokeServer(table.unpack(args))
-				elseif remote:IsA("RemoteEvent") then remote:FireServer(table.unpack(args)) return true end
-				return false
-			end)
-			if ok and result ~= false then
-				State.Status = string.format("%s: %s OK", label, show)
-				return true
-			end
-		end
-		State.Status = string.format("%s: %s (check arg)", label, show)
-		return false
-	end
+                for _, args in ipairs(candidates) do
+                        local ok, result = pcall(function()
+                                if remote:IsA("RemoteFunction") then return remote:InvokeServer(table.unpack(args))
+                                elseif remote:IsA("RemoteEvent") then remote:FireServer(table.unpack(args)) return true end
+                                return false
+                        end)
+                        if ok and result ~= false then
+                                State.Status = string.format("%s: %s OK", label, show)
+                                return true
+                        end
+                end
+                State.Status = string.format("%s: %s (check arg)", label, show)
+                return false
+        end
+end)
+
+-- Modul Teleport Island
+pcall(function()
+        local State = H.State
+        local tpBusy = false
+
+        function H.teleportToLocation(entry)
+                if tpBusy or not entry or not entry.cf then return false end
+                tpBusy = true
+
+                local ok, err = pcall(function()
+                        local char = LocalPlayer and LocalPlayer.Character
+                        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        if not (char and hrp) then
+                                State.Status = "TP: Character missing!"
+                                return
+                        end
+
+                        local safeCf = entry.cf * CFrame.new(0, 3, 0)
+                        if hum then
+                                hum.Sit = false
+                        end
+                        hrp.AssemblyLinearVelocity = Vector3.zero
+                        hrp.AssemblyAngularVelocity = Vector3.zero
+                        hrp.Anchored = true
+                        char:PivotTo(safeCf)
+                        task.wait(0.08)
+                        hrp.Anchored = false
+                        State.Status = "TP: " .. tostring(entry.name)
+                end)
+
+                task.wait(0.12)
+                tpBusy = false
+
+                if not ok then
+                        warnf("teleport ->", tostring(err))
+                        State.Status = "TP Error!"
+                        return false
+                end
+                return true
+        end
 end)
 
 pcall(function()
-	if not PlayerGui then return end
-	local State = H.State
-	local savedNotif, savedSkipped, hooked, savedTracks = {}, {}, {}, {}
+        if not PlayerGui then return end
+        local State = H.State
+        local savedNotif, savedSkipped, hooked, savedTracks = {}, {}, {}, {}
 
-	local PROTECTED = {
-		RAMHubFishItUI = true, RAMHubPingFpsBadge = true, HUD = true, Backpack = true, Inventory = true,
-		TouchGui = true, MirrorTouchGui = true, TopbarStandard = true, TopbarCentered = true,
-		TopbarStandardClipped = true, TopbarCenteredClipped = true,
-	}
+        local PROTECTED = {
+                RAMHubFishItUI = true, RAMHubPingFpsBadge = true, HUD = true, Backpack = true, Inventory = true,
+                TouchGui = true, MirrorTouchGui = true, TopbarStandard = true, TopbarCentered = true,
+                TopbarStandardClipped = true, TopbarCenteredClipped = true,
+        }
 
-	local function isCutsceneGui(gui)
-		if not gui or not gui:IsA("ScreenGui") or PROTECTED[gui.Name] then return false end
-		local l = string.lower(gui.Name)
-		return l == "petcaught"
-			or string.find(l, "cutscene", 1, true) ~= nil
-			or string.find(l, "fishcaught", 1, true) ~= nil
-			or string.find(l, "rarefish", 1, true) ~= nil
-	end
+        local function isCutsceneGui(gui)
+                if not gui or not gui:IsA("ScreenGui") or PROTECTED[gui.Name] then return false end
+                local l = string.lower(gui.Name)
+                return l == "petcaught"
+                        or string.find(l, "cutscene", 1, true) ~= nil
+                        or string.find(l, "fishcaught", 1, true) ~= nil
+                        or string.find(l, "rarefish", 1, true) ~= nil
+        end
 
-	local function skipGui(gui)
-		if not State.SkipCutscene or not isCutsceneGui(gui) then return end
-		if gui.Enabled then
-			if savedSkipped[gui] == nil then savedSkipped[gui] = true end
-			gui.Enabled = false
-		end
-	end
+        local function skipGui(gui)
+                if not State.SkipCutscene or not isCutsceneGui(gui) then return end
+                if gui.Enabled then
+                        if savedSkipped[gui] == nil then savedSkipped[gui] = true end
+                        gui.Enabled = false
+                end
+        end
 
-	local function bindCutscene(gui)
-		if not isCutsceneGui(gui) or hooked[gui] then return end
-		hooked[gui] = true
-		H.trackConn(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
-			if gui.Enabled then skipGui(gui) end
-		end))
-	end
+        local function bindCutscene(gui)
+                if not isCutsceneGui(gui) or hooked[gui] then return end
+                hooked[gui] = true
+                H.trackConn(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+                        if gui.Enabled then skipGui(gui) end
+                end))
+        end
 
-	function H.syncSkipCutscene(enabled)
-		State.SkipCutscene = enabled
-		if enabled then
-			for _, g in ipairs(PlayerGui:GetChildren()) do bindCutscene(g) end
-		else
-			for g, prev in pairs(savedSkipped) do
-				if g and g.Parent and g:IsA("ScreenGui") and not PROTECTED[g.Name] then g.Enabled = prev end
-			end
-			table.clear(savedSkipped)
-		end
-	end
+        function H.syncSkipCutscene(enabled)
+                State.SkipCutscene = enabled
+                if enabled then
+                        for _, g in ipairs(PlayerGui:GetChildren()) do bindCutscene(g) end
+                else
+                        for g, prev in pairs(savedSkipped) do
+                                if g and g.Parent and g:IsA("ScreenGui") and not PROTECTED[g.Name] then g.Enabled = prev end
+                        end
+                        table.clear(savedSkipped)
+                end
+        end
 
-	local function hideSmallNotif()
-		local sn = PlayerGui:FindFirstChild("Small Notification")
-		if not sn then return end
-		if sn:IsA("ScreenGui") then
-			if savedNotif[sn] == nil then savedNotif[sn] = sn.Enabled end
-			if sn.Enabled then sn.Enabled = false end
-		end
-		local disp = sn:FindFirstChild("Display", true)
-		if disp and disp:IsA("GuiObject") then
-			if savedNotif[disp] == nil then savedNotif[disp] = disp.Visible end
-			if disp.Visible then disp.Visible = false end
-		end
-	end
+        local function hideSmallNotif()
+                local sn = PlayerGui:FindFirstChild("Small Notification")
+                if not sn then return end
+                if sn:IsA("ScreenGui") then
+                        if savedNotif[sn] == nil then savedNotif[sn] = sn.Enabled end
+                        if sn.Enabled then sn.Enabled = false end
+                end
+                local disp = sn:FindFirstChild("Display", true)
+                if disp and disp:IsA("GuiObject") then
+                        if savedNotif[disp] == nil then savedNotif[disp] = disp.Visible end
+                        if disp.Visible then disp.Visible = false end
+                end
+        end
 
-	local function restoreSmallNotif()
-		for inst, prev in pairs(savedNotif) do
-			if inst and inst.Parent then
-				pcall(function()
-					if inst:IsA("ScreenGui") then inst.Enabled = prev
-					elseif inst:IsA("GuiObject") then inst.Visible = prev end
-				end)
-			end
-		end
-		table.clear(savedNotif)
-	end
+        local function restoreSmallNotif()
+                for inst, prev in pairs(savedNotif) do
+                        if inst and inst.Parent then
+                                pcall(function()
+                                        if inst:IsA("ScreenGui") then inst.Enabled = prev
+                                        elseif inst:IsA("GuiObject") then inst.Visible = prev end
+                                end)
+                        end
+                end
+                table.clear(savedNotif)
+        end
 
-	function H.syncRemoveNotif(enabled)
-		State.RemoveObtainedNotif = enabled
-		if enabled then hideSmallNotif() else restoreSmallNotif() end
-	end
+        function H.syncRemoveNotif(enabled)
+                State.RemoveObtainedNotif = enabled
+                if enabled then hideSmallNotif() else restoreSmallNotif() end
+        end
 
-	local function hookSmallNotif()
-		local sn = PlayerGui:FindFirstChild("Small Notification")
-		if not sn then return end
-		if State.RemoveObtainedNotif then hideSmallNotif() end
-		if sn:IsA("ScreenGui") then
-			H.trackConn(sn:GetPropertyChangedSignal("Enabled"):Connect(function()
-				if State.RemoveObtainedNotif and sn.Enabled then hideSmallNotif() end
-			end))
-		end
-	end
+        local function hookSmallNotif()
+                local sn = PlayerGui:FindFirstChild("Small Notification")
+                if not sn then return end
+                if State.RemoveObtainedNotif then hideSmallNotif() end
+                if sn:IsA("ScreenGui") then
+                        H.trackConn(sn:GetPropertyChangedSignal("Enabled"):Connect(function()
+                                if State.RemoveObtainedNotif and sn.Enabled then hideSmallNotif() end
+                        end))
+                end
+        end
 
-	pcall(hookSmallNotif)
-	for _, child in ipairs(PlayerGui:GetChildren()) do bindCutscene(child) end
-	H.trackConn(PlayerGui.ChildAdded:Connect(function(child)
-		if not isCurrentRun() then return end
-		if child.Name == "Small Notification" then
-			hookSmallNotif()
-			if State.RemoveObtainedNotif then hideSmallNotif() end
-		end
-		bindCutscene(child)
-		if child:IsA("ScreenGui") and child.Enabled then skipGui(child) end
-	end))
+        pcall(hookSmallNotif)
+        for _, child in ipairs(PlayerGui:GetChildren()) do bindCutscene(child) end
+        H.trackConn(PlayerGui.ChildAdded:Connect(function(child)
+                if not isCurrentRun() then return end
+                if child.Name == "Small Notification" then
+                        hookSmallNotif()
+                        if State.RemoveObtainedNotif then hideSmallNotif() end
+                end
+                bindCutscene(child)
+                if child:IsA("ScreenGui") and child.Enabled then skipGui(child) end
+        end))
 
-	local function stopTracks()
-		if not State.HideFishingAnim then return end
-		pcall(function()
-			local hum = LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-			local animator = hum and hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
-					if tr and tr.IsPlaying then
-						if savedTracks[tr] == nil then savedTracks[tr] = tr.TimePosition end
-						pcall(function() tr:Stop(0) end)
-					end
-				end
-			end
-		end)
-	end
+        local function stopTracks()
+                if not State.HideFishingAnim then return end
+                pcall(function()
+                        local hum = LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                        local animator = hum and hum:FindFirstChildOfClass("Animator")
+                        if animator then
+                                for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                                        if tr and tr.IsPlaying then
+                                                if savedTracks[tr] == nil then savedTracks[tr] = tr.TimePosition end
+                                                pcall(function() tr:Stop(0) end)
+                                        end
+                                end
+                        end
+                end)
+        end
 
-	local function restoreTracks()
-		for tr in pairs(savedTracks) do
-			pcall(function()
-				if tr and tr.Animation then tr:Play(0.05) end
-			end)
-		end
-		table.clear(savedTracks)
-	end
+        local function restoreTracks()
+                for tr in pairs(savedTracks) do
+                        pcall(function()
+                                if tr and tr.Animation then tr:Play(0.05) end
+                        end)
+                end
+                table.clear(savedTracks)
+        end
 
-	function H.syncHideAnim(enabled)
-		State.HideFishingAnim = (enabled == true)
-		if State.HideFishingAnim then stopTracks() else restoreTracks() end
-	end
+        function H.syncHideAnim(enabled)
+                State.HideFishingAnim = (enabled == true)
+                if State.HideFishingAnim then stopTracks() else restoreTracks() end
+        end
 
-	H.trackConn(LocalPlayer.CharacterAdded:Connect(function()
-		table.clear(savedTracks)
-		if State.HideFishingAnim then task.defer(stopTracks) end
-	end))
+        H.trackConn(LocalPlayer.CharacterAdded:Connect(function()
+                table.clear(savedTracks)
+                if State.HideFishingAnim then task.defer(stopTracks) end
+        end))
 
-	function H.syncPingFps(enabled)
-		State.ShowPingFps = (enabled == true)
-		if UI.PingBadge then UI.PingBadge.Visible = State.ShowPingFps end
-	end
+        function H.syncPingFps(enabled)
+                State.ShowPingFps = (enabled == true)
+                if UI.PingBadge then UI.PingBadge.Visible = State.ShowPingFps end
+        end
 
-	local function pulseAntiAfk()
-		pcall(function()
-			local cam = workspace.CurrentCamera
-			if not cam or cam.CameraType == Enum.CameraType.Scriptable then return end
-			local pos = cam.CFrame.Position
-			local look = cam.CFrame.LookVector
-			local base = CFrame.lookAt(pos, pos + look)
-			local swing = math.rad(1.5)
-			cam.CFrame = base * CFrame.Angles(0, -swing, 0)
-			task.wait(0.09)
-			cam.CFrame = base * CFrame.Angles(0, swing, 0)
-			task.wait(0.09)
-			local rp = cam.CFrame.Position
-			cam.CFrame = CFrame.lookAt(rp, rp + look)
-		end)
-	end
+        local function pulseAntiAfk()
+                pcall(function()
+                        local cam = workspace.CurrentCamera
+                        if not cam or cam.CameraType == Enum.CameraType.Scriptable then return end
+                        local pos = cam.CFrame.Position
+                        local look = cam.CFrame.LookVector
+                        local base = CFrame.lookAt(pos, pos + look)
+                        local swing = math.rad(1.5)
+                        cam.CFrame = base * CFrame.Angles(0, -swing, 0)
+                        task.wait(0.09)
+                        cam.CFrame = base * CFrame.Angles(0, swing, 0)
+                        task.wait(0.09)
+                        local rp = cam.CFrame.Position
+                        cam.CFrame = CFrame.lookAt(rp, rp + look)
+                end)
+        end
 
-	task.spawn(function()
-		while isCurrentRun() do
-			local interval = math.max(10, tonumber(State.AntiAfkInterval) or 45)
-			local elapsed = 0
-			while isCurrentRun() and elapsed < interval do
-				interval = math.max(10, tonumber(State.AntiAfkInterval) or 45)
-				elapsed = elapsed + task.wait(0.5)
-			end
-			if isCurrentRun() and State.AntiAfk then pulseAntiAfk() end
-		end
-	end)
+        task.spawn(function()
+                while isCurrentRun() do
+                        local interval = math.max(10, tonumber(State.AntiAfkInterval) or 45)
+                        local elapsed = 0
+                        while isCurrentRun() and elapsed < interval do
+                                interval = math.max(10, tonumber(State.AntiAfkInterval) or 45)
+                                elapsed = elapsed + task.wait(0.5)
+                        end
+                        if isCurrentRun() and State.AntiAfk then pulseAntiAfk() end
+                end
+        end)
 
-	local lastBadge, lastPf, frames, acc = "", "", 0, 0
-	H.trackConn(RunService.RenderStepped:Connect(function(dt)
-		if not isCurrentRun() or not sg or not sg.Parent then return end
-		if State.HideFishingAnim then stopTracks() end
+        local lastBadge, lastPf, frames, acc = "", "", 0, 0
+        H.trackConn(RunService.RenderStepped:Connect(function(dt)
+                if not isCurrentRun() or not sg or not sg.Parent then return end
+                if State.HideFishingAnim then stopTracks() end
 
-		local t = string.format("%s • %d", State.Status, State.CaughtCount)
-		if t ~= lastBadge and UI.StatusBadge then
-			lastBadge = t
-			UI.StatusBadge.Text = t
-		end
+                local t = string.format("%s • %d", State.Status, State.CaughtCount)
+                if t ~= lastBadge and UI.StatusBadge then
+                        lastBadge = t
+                        UI.StatusBadge.Text = t
+                end
 
-		if State.ShowPingFps and UI.PingBadge then
-			frames = frames + 1
-			acc = acc + (dt or 0)
-			if acc >= 0.25 then
-				local fps = math.max(1, math.floor((frames / acc) + 0.5))
-				local ping
-				local ok, val = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
-				if ok and type(val) == "number" then ping = math.max(0, math.floor(val + 0.5)) end
-				local pf = string.format("Ping: %s • FPS: %d", ping and (tostring(ping) .. "ms") or "--ms", fps)
-				if pf ~= lastPf then
-					lastPf = pf
-					UI.PingBadge.Text = pf
-				end
-				frames, acc = 0, 0
-			end
-		end
-	end))
+                if State.ShowPingFps and UI.PingBadge then
+                        frames = frames + 1
+                        acc = acc + (dt or 0)
+                        if acc >= 0.25 then
+                                local fps = math.max(1, math.floor((frames / acc) + 0.5))
+                                local ping
+                                local ok, val = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+                                if ok and type(val) == "number" then ping = math.max(0, math.floor(val + 0.5)) end
+                                local pf = string.format("Ping: %s • FPS: %d", ping and (tostring(ping) .. "ms") or "--ms", fps)
+                                if pf ~= lastPf then
+                                        lastPf = pf
+                                        UI.PingBadge.Text = pf
+                                end
+                                frames, acc = 0, 0
+                        end
+                end
+        end))
 
-	table.insert(H.onShutdown, function()
-		H.syncRemoveNotif(false)
-		H.syncSkipCutscene(false)
-		H.syncHideAnim(false)
-		H.syncPingFps(false)
-	end)
+        table.insert(H.onShutdown, function()
+                H.syncRemoveNotif(false)
+                H.syncSkipCutscene(false)
+                H.syncHideAnim(false)
+                H.syncPingFps(false)
+        end)
 end)
 
 -- Fungsi latar belakang di luar tab: bgUniversalSkinSpeed
 pcall(function()
-	local TARGET_SPEED = 6
-	local BODY_BLEND_WEIGHT = 0.01
-	local TARGET_ACTIONS = {
-		"rodthrow",
-		"reelintermission",
-		"reelstart",
-		"fishcaught",
-	}
+        local TARGET_SPEED = 6
+        local BODY_BLEND_WEIGHT = 0.01
+        local TARGET_ACTIONS = {
+                "rodthrow",
+                "reelintermission",
+                "reelstart",
+                "fishcaught",
+        }
 
-	local bgConns = {}
+        local bgConns = {}
 
-	local function isTargetTrack(track)
-		if not track then return false end
-		local okP, prio = pcall(function() return track.Priority end)
-		if okP and prio == Enum.AnimationPriority.Core then
-			return false
-		end
-		local okN, rawName = pcall(function() return tostring(track.Name) end)
-		if not okN or not rawName or rawName == "" then return false end
-		local low = string.lower(rawName)
-		for _, act in ipairs(TARGET_ACTIONS) do
-			if string.find(low, act, 1, true) then
-				return true
-			end
-		end
-		return false
-	end
+        local function isTargetTrack(track)
+                if not track then return false end
+                local okP, prio = pcall(function() return track.Priority end)
+                if okP and prio == Enum.AnimationPriority.Core then
+                        return false
+                end
+                local okN, rawName = pcall(function() return tostring(track.Name) end)
+                if not okN or not rawName or rawName == "" then return false end
+                local low = string.lower(rawName)
+                for _, act in ipairs(TARGET_ACTIONS) do
+                        if string.find(low, act, 1, true) then
+                                return true
+                        end
+                end
+                return false
+        end
 
-	local function applySpeed(track)
-		if not isCurrentRun() or not isTargetTrack(track) then return end
-		pcall(function()
-			track:AdjustSpeed(TARGET_SPEED)
-			if type(track.AdjustWeight) == "function" then
-				track:AdjustWeight(BODY_BLEND_WEIGHT, 0)
-			end
-		end)
-	end
+        local function applySpeed(track)
+                if not isCurrentRun() or not isTargetTrack(track) then return end
+                pcall(function()
+                        track:AdjustSpeed(TARGET_SPEED)
+                        if type(track.AdjustWeight) == "function" then
+                                track:AdjustWeight(BODY_BLEND_WEIGHT, 0)
+                        end
+                end)
+        end
 
-	local function hookAnimator(animator)
-		if not animator then return end
-		pcall(function()
-			for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
-				applySpeed(tr)
-			end
-		end)
-		table.insert(bgConns, animator.AnimationPlayed:Connect(function(track)
-			if not isCurrentRun() then return end
-			task.defer(function() applySpeed(track) end)
-			task.delay(0.05, function() applySpeed(track) end)
-		end))
-	end
+        local function hookAnimator(animator)
+                if not animator then return end
+                pcall(function()
+                        for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                                applySpeed(tr)
+                        end
+                end)
+                table.insert(bgConns, animator.AnimationPlayed:Connect(function(track)
+                        if not isCurrentRun() then return end
+                        task.defer(function() applySpeed(track) end)
+                        task.delay(0.05, function() applySpeed(track) end)
+                end))
+        end
 
-	local function hookChar(char)
-		if not char then return end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				hookAnimator(animator)
-			end
-			table.insert(bgConns, hum.ChildAdded:Connect(function(ch)
-				if ch:IsA("Animator") then
-					hookAnimator(ch)
-				end
-			end))
-		end
-	end
+        local function hookChar(char)
+                if not char then return end
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                        local animator = hum:FindFirstChildOfClass("Animator")
+                        if animator then
+                                hookAnimator(animator)
+                        end
+                        table.insert(bgConns, hum.ChildAdded:Connect(function(ch)
+                                if ch:IsA("Animator") then
+                                        hookAnimator(ch)
+                                end
+                        end))
+                end
+        end
 
-	if LocalPlayer and LocalPlayer.Character then
-		hookChar(LocalPlayer.Character)
-	end
+        if LocalPlayer and LocalPlayer.Character then
+                hookChar(LocalPlayer.Character)
+        end
 
-	table.insert(bgConns, LocalPlayer.CharacterAdded:Connect(function(c)
-		if not isCurrentRun() then return end
-		task.defer(function() hookChar(c) end)
-	end))
+        table.insert(bgConns, LocalPlayer.CharacterAdded:Connect(function(c)
+                if not isCurrentRun() then return end
+                task.defer(function() hookChar(c) end)
+        end))
 
-	table.insert(H.onShutdown, function()
-		for _, c in ipairs(bgConns) do
-			pcall(function() c:Disconnect() end)
-		end
-		table.clear(bgConns)
-	end)
+        table.insert(H.onShutdown, function()
+                for _, c in ipairs(bgConns) do
+                        pcall(function() c:Disconnect() end)
+                end
+                table.clear(bgConns)
+        end)
 end)
 
 local State = H.State
 
 pcall(function()
-	H.addCard("main", "Instant Fishing", "auto fish cast catch delay", true, function(body)
-		H.ctrl.autoFish = UI.toggle(body, "Auto Fish", 0, State.AutoFish, function(v)
-			H.setFishingMode("AutoFish", v)
-		end)
-		UI.input(body, "Cast Delay (s)", State.CastDelay, 26, 0.00, 5, false, function(v) State.CastDelay = v end)
-		UI.input(body, "Catch Delay (s)", State.CatchDelay, 49, 0.00, 15, false, function(v) State.CatchDelay = v end)
-		return 73
-	end)
+        H.addCard("main", "Instant Fishing", "auto fish cast catch delay", true, function(body)
+                H.ctrl.autoFish = UI.toggle(body, "Auto Fish", 0, State.AutoFish, function(v)
+                        H.setFishingMode("AutoFish", v)
+                end)
+                UI.input(body, "Cast Delay (s)", State.CastDelay, 26, 0.00, 5, false, function(v) State.CastDelay = v end)
+                UI.input(body, "Catch Delay (s)", State.CatchDelay, 49, 0.00, 15, false, function(v) State.CatchDelay = v end)
+                return 73
+        end)
 
-	H.addCard("main", "Instant Fast Reel", "fast reel cast catch talon delay", false, function(body)
-		H.ctrl.fastReel = UI.toggle(body, "Fast Reel", 0, State.FastReel, function(v)
-			H.setFishingMode("FastReel", v)
-		end)
-		UI.input(body, "Fast Cast (s)", State.FastCastDelay, 26, 0.001, 5, false, function(v) State.FastCastDelay = v end, 3)
-		UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 49, 0.001, 15, false, function(v) State.FastCatchDelay = v end, 3)
-		UI.input(body, "Talon Delay (s)", State.LoopDelay, 72, 0.001, 10, false, function(v) State.LoopDelay = v end, 3)
-		return 96
-	end)
+        H.addCard("main", "Instant Fast Reel", "fast reel cast catch talon delay", false, function(body)
+                H.ctrl.fastReel = UI.toggle(body, "Fast Reel", 0, State.FastReel, function(v)
+                        H.setFishingMode("FastReel", v)
+                end)
+                UI.input(body, "Fast Cast (s)", State.FastCastDelay, 26, 0.001, 5, false, function(v) State.FastCastDelay = v end, 3)
+                UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 49, 0.001, 15, false, function(v) State.FastCatchDelay = v end, 3)
+                UI.input(body, "Talon Delay (s)", State.LoopDelay, 72, 0.001, 10, false, function(v) State.LoopDelay = v end, 3)
+                return 96
+        end)
 
-	H.addCard("main", "Stable Result Good/Perfection", "mode good perfect", false, function(body)
-		UI.toggle(body, "Mode: Good / Perfect", 0, State.StablePerfection, function(v)
-			State.StablePerfection = v
-			H.sessionId = H.sessionId + 1
-			H.needsSessionReset = true
-			State.Status = v and "Mode: PERFECT" or "Mode: GOOD"
-		end)
-		return 24
-	end)
+        H.addCard("main", "Stable Result Good/Perfection", "mode good perfect", false, function(body)
+                UI.toggle(body, "Mode: Good / Perfect", 0, State.StablePerfection, function(v)
+                        State.StablePerfection = v
+                        H.sessionId = H.sessionId + 1
+                        H.needsSessionReset = true
+                        State.Status = v and "Mode: PERFECT" or "Mode: GOOD"
+                end)
+                return 24
+        end)
 end)
 
 pcall(function()
-	H.addCard("favorite", "Favorite Spots & Items", "favorit spot item", true, function(body)
-		local note = Instance.new("TextLabel")
-		note.Size = UDim2.new(1, 0, 0, 28)
-		note.BackgroundTransparency = 1
-		note.Text = "Siap untuk daftar spot mancing & item favorit berikutnya."
-		note.TextColor3 = H.C.MUTED
-		note.Font = Enum.Font.GothamMedium
-		note.TextSize = 9
-		note.TextWrapped = true
-		note.TextXAlignment = Enum.TextXAlignment.Left
-		note.ZIndex = 113
-		note.Parent = body
-		return 30
-	end)
+        H.addCard("favorite", "Favorite Spots & Items", "favorit spot item", true, function(body)
+                local note = Instance.new("TextLabel")
+                note.Size = UDim2.new(1, 0, 0, 28)
+                note.BackgroundTransparency = 1
+                note.Text = "Siap untuk daftar spot mancing & item favorit berikutnya."
+                note.TextColor3 = H.C.MUTED
+                note.Font = Enum.Font.GothamMedium
+                note.TextSize = 9
+                note.TextWrapped = true
+                note.TextXAlignment = Enum.TextXAlignment.Left
+                note.ZIndex = 113
+                note.Parent = body
+                return 30
+        end)
 end)
 
 pcall(function()
-	local R = H.Remotes
-	local function priceFmt(e) return string.format("%s (%s)", e.name, H.fmt(e.price)) end
-	local function labelFmt(e) return e.label or e.name end
+        local R = H.Remotes
+        local function priceFmt(e) return string.format("%s (%s)", e.name, H.fmt(e.price)) end
+        local function labelFmt(e) return e.label or e.name end
 
-	UI.actionCard(UI.Pages.shop, "Fishing Rods", "Buy Rod", H.ShopRods, "SelectedRodIndex", priceFmt,
-		function(e) State.ShopRod = e.name; State.Status = "Buy Rod: " .. e.name end,
-		function(chosen) H.buyRodById(chosen.id or chosen.buyArg, chosen.name) end)
+        UI.actionCard(UI.Pages.shop, "Fishing Rods", "Buy Rod", H.ShopRods, "SelectedRodIndex", priceFmt,
+                function(e) State.ShopRod = e.name; State.Status = "Buy Rod: " .. e.name end,
+                function(chosen) H.buyRodById(chosen.id or chosen.buyArg, chosen.name) end)
 
-	UI.actionCard(UI.Pages.shop, "Baits", "Buy Bait", H.ShopBaits, "SelectedBaitIndex", priceFmt,
-		function(e) State.ShopBait = e.name; State.Status = "Buy Bait: " .. e.name end,
-		function(chosen)
-			H.tryPurchase(R.BuyBait, "Buy Bait", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
-		end)
+        UI.actionCard(UI.Pages.shop, "Baits", "Buy Bait", H.ShopBaits, "SelectedBaitIndex", priceFmt,
+                function(e) State.ShopBait = e.name; State.Status = "Buy Bait: " .. e.name end,
+                function(chosen)
+                        H.tryPurchase(R.BuyBait, "Buy Bait", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
+                end)
 
-	local mcCard = UI.actionCard(UI.Pages.shop, "Merchant Stock", "Buy Merchant", H.ShopMerchant, "SelectedMerchantIndex", labelFmt,
-		function(e) State.ShopMerchant = e.name; State.Status = "Buy Merchant: " .. e.name end,
-		function(chosen)
-			H.tryPurchase(R.BuyMerchant, "Merchant", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
-		end)
+        local mcCard = UI.actionCard(UI.Pages.shop, "Merchant Stock", "Buy Merchant", H.ShopMerchant, "SelectedMerchantIndex", labelFmt,
+                function(e) State.ShopMerchant = e.name; State.Status = "Buy Merchant: " .. e.name end,
+                function(chosen)
+                        H.tryPurchase(R.BuyMerchant, "Merchant", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
+                end)
 
-	UI.actionCard(UI.Pages.shop, "Charms", "Buy Charm", H.ShopCharms, "SelectedCharmIndex", labelFmt,
-		function(e) State.ShopCharm = e.name; State.Status = "Buy Charm: " .. e.name end,
-		function(chosen)
-			H.tryPurchase(R.BuyCharm, "Buy Charm", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
-		end)
+        UI.actionCard(UI.Pages.shop, "Charms", "Buy Charm", H.ShopCharms, "SelectedCharmIndex", labelFmt,
+                function(e) State.ShopCharm = e.name; State.Status = "Buy Charm: " .. e.name end,
+                function(chosen)
+                        H.tryPurchase(R.BuyCharm, "Buy Charm", (chosen.buyArg ~= nil) and chosen.buyArg or chosen.name, chosen.name)
+                end)
 
-	UI.tabHooks.shop = function()
-		H.ShopMerchant = H.loadMerchantStock()
-		State.SelectedMerchantIndex = math.clamp(State.SelectedMerchantIndex, 1, #H.ShopMerchant)
-		State.ShopMerchant = H.ShopMerchant[State.SelectedMerchantIndex].name
-		if mcCard and mcCard.Selector then
-			mcCard.Selector.Rebuild(H.ShopMerchant)
-		end
-	end
+        UI.tabHooks.shop = function()
+                H.ShopMerchant = H.loadMerchantStock()
+                State.SelectedMerchantIndex = math.clamp(State.SelectedMerchantIndex, 1, #H.ShopMerchant)
+                State.ShopMerchant = H.ShopMerchant[State.SelectedMerchantIndex].name
+                if mcCard and mcCard.Selector then
+                        mcCard.Selector.Rebuild(H.ShopMerchant)
+                end
+        end
 end)
 
 pcall(function()
-	UI.actionCard(UI.Pages.automation, "Sell All & Rarity Filter", "Sell All Now", H.RarityOptions, "SelectedRarityIndex",
-		function(opt) return "Rarity: " .. opt.label end,
-		function(opt) State.Status = "Filter: " .. opt.label end,
-		function(_, btn)
-			local ok, sold = H.sellNow()
-			if ok and (sold or 0) > 0 then btn.Text = "Sold (" .. tostring(sold) .. ")!"
-			elseif ok then btn.Text = "0 Match"
-			else btn.Text = "Sell Failed" end
-			task.wait(0.8)
-		end,
-		"sell all rarity", true)
+        UI.actionCard(UI.Pages.automation, "Sell All & Rarity Filter", "Sell All Now", H.RarityOptions, "SelectedRarityIndex",
+                function(opt) return "Rarity: " .. opt.label end,
+                function(opt) State.Status = "Filter: " .. opt.label end,
+                function(_, btn)
+                        local ok, sold = H.sellNow()
+                        if ok and (sold or 0) > 0 then btn.Text = "Sold (" .. tostring(sold) .. ")!"
+                        elseif ok then btn.Text = "0 Match"
+                        else btn.Text = "Sell Failed" end
+                        task.wait(0.8)
+                end,
+                "sell all rarity", true)
 
-	H.addCard("automation", "Auto Sell (Timer & Count)", "auto sell timer interval count", true, function(body)
-		UI.toggle(body, "Auto Sell (Timer)", 0, State.AutoSell, function(v) State.AutoSell = v end)
-		UI.input(body, "Interval (s)", State.SellInterval, 25, 1, 3600, false, function(v) State.SellInterval = v end)
-		UI.toggle(body, "Auto Sell (Count)", 49, State.AutoSellByCount, function(v)
-			State.AutoSellByCount = v
-			State.Status = v and string.format("Sell Count >= %d: ON", State.SellCountTarget) or "Sell Count: OFF"
-		end)
-		UI.input(body, "Min Count", State.SellCountTarget, 74, 1, 5000, true, function(v) State.SellCountTarget = v end)
-		return 96
-	end)
+        H.addCard("automation", "Auto Sell (Timer & Count)", "auto sell timer interval count", true, function(body)
+                UI.toggle(body, "Auto Sell (Timer)", 0, State.AutoSell, function(v) State.AutoSell = v end)
+                UI.input(body, "Interval (s)", State.SellInterval, 25, 1, 3600, false, function(v) State.SellInterval = v end)
+                UI.toggle(body, "Auto Sell (Count)", 49, State.AutoSellByCount, function(v)
+                        State.AutoSellByCount = v
+                        State.Status = v and string.format("Sell Count >= %d: ON", State.SellCountTarget) or "Sell Count: OFF"
+                end)
+                UI.input(body, "Min Count", State.SellCountTarget, 74, 1, 5000, true, function(v) State.SellCountTarget = v end)
+                return 96
+        end)
 end)
 
 pcall(function()
-	H.addCard("support", "Support Features",
-		"hide catch notif skip cutscane cutscene legend mitos secret forgotten hide fishing anim show ping fps anti afk", true,
-		function(body)
-			UI.toggle(body, "Hide Catch Notif", 0, State.RemoveObtainedNotif, function(v)
-				H.syncRemoveNotif(v)
-				State.Status = v and "Catch Notif Hidden" or "Catch Notif Restored"
-			end)
-			UI.toggle(body, "Skip Cutscane", 25, State.SkipCutscene, function(v)
-				H.syncSkipCutscene(v)
-				State.Status = v and "Skip Cutscane: ON" or "Skip Cutscane: OFF"
-			end)
-			UI.toggle(body, "Hide Fishing Anim", 50, State.HideFishingAnim, function(v)
-				H.syncHideAnim(v)
-				State.Status = v and "Hide Fishing Anim: ON" or "Hide Fishing Anim: OFF"
-			end)
-			UI.toggle(body, "Show Ping : FPS", 75, State.ShowPingFps, function(v)
-				H.syncPingFps(v)
-				State.Status = v and "Ping/FPS: ON" or "Ping/FPS: OFF"
-			end)
-			UI.toggle(body, "Anti AFK", 100, State.AntiAfk, function(v)
-				State.AntiAfk = v
-				State.Status = v and "Anti AFK: ON" or "Anti AFK: OFF"
-			end)
-			UI.input(body, "AFK Interval (s)", State.AntiAfkInterval, 125, 10, 600, false, function(v) State.AntiAfkInterval = v end)
-			return 148
-		end)
+        UI.actionCard(UI.Pages.teleport, "Teleport Island", "Teleport", H.TeleportLocations, "SelectedTeleportIndex",
+                function(loc) return loc.name end,
+                function(loc)
+                        State.TeleportSpot = loc.name
+                        State.Status = "TP Ready: " .. loc.name
+                end,
+                function(chosen, btn)
+                        local ok = H.teleportToLocation(chosen)
+                        if ok then
+                                btn.Text = "TP OK!"
+                        else
+                                btn.Text = "TP Fail"
+                        end
+                        task.wait(0.5)
+                end,
+                "teleport island spot lokasi cframe", true)
+end)
+
+pcall(function()
+        H.addCard("support", "Support Features",
+                "hide catch notif skip cutscane cutscene legend mitos secret forgotten hide fishing anim show ping fps anti afk", true,
+                function(body)
+                        UI.toggle(body, "Hide Catch Notif", 0, State.RemoveObtainedNotif, function(v)
+                                H.syncRemoveNotif(v)
+                                State.Status = v and "Catch Notif Hidden" or "Catch Notif Restored"
+                        end)
+                        UI.toggle(body, "Skip Cutscane", 25, State.SkipCutscene, function(v)
+                                H.syncSkipCutscene(v)
+                                State.Status = v and "Skip Cutscane: ON" or "Skip Cutscane: OFF"
+                        end)
+                        UI.toggle(body, "Hide Fishing Anim", 50, State.HideFishingAnim, function(v)
+                                H.syncHideAnim(v)
+                                State.Status = v and "Hide Fishing Anim: ON" or "Hide Fishing Anim: OFF"
+                        end)
+                        UI.toggle(body, "Show Ping : FPS", 75, State.ShowPingFps, function(v)
+                                H.syncPingFps(v)
+                                State.Status = v and "Ping/FPS: ON" or "Ping/FPS: OFF"
+                        end)
+                        UI.toggle(body, "Anti AFK", 100, State.AntiAfk, function(v)
+                                State.AntiAfk = v
+                                State.Status = v and "Anti AFK: ON" or "Anti AFK: OFF"
+                        end)
+                        UI.input(body, "AFK Interval (s)", State.AntiAfkInterval, 125, 10, 600, false, function(v) State.AntiAfkInterval = v end)
+                        return 148
+                end)
 end)
 
 UI.refresh()
 UI.selectTab("main")
 
 local function shutdownCurrentRun()
-	H.alive = false
-	for _, fn in ipairs(H.onShutdown) do pcall(fn) end
-	for _, c in ipairs(H.conns) do pcall(function() c:Disconnect() end) end
-	table.clear(H.conns)
-	pcall(function() if sg then sg:Destroy() end end)
+        H.alive = false
+        for _, fn in ipairs(H.onShutdown) do pcall(fn) end
+        for _, c in ipairs(H.conns) do pcall(function() c:Disconnect() end) end
+        table.clear(H.conns)
+        pcall(function() if sg then sg:Destroy() end end)
 end
 
 for _, tbl in ipairs({ gEnv, _G }) do
-	if type(tbl) == "table" then
-		tbl.RAMHubShutdown = shutdownCurrentRun
-	end
+        if type(tbl) == "table" then
+                tbl.RAMHubShutdown = shutdownCurrentRun
+        end
 end
