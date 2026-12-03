@@ -2631,6 +2631,7 @@ pcall(function()
                         cam.CFrame = base * CFrame.Angles(0, swing, 0)
                         task.wait(0.09)
                         local rp = cam.CFrame.Position
+                        cam.CFrame = base * CFrame.Angles(0, swing, 0)
                         cam.CFrame = CFrame.lookAt(rp, rp + look)
                 end)
         end
