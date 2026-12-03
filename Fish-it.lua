@@ -2,7 +2,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Stats = game:GetService("Stats")
 
 local LocalPlayer = Players.LocalPlayer
@@ -1189,7 +1188,7 @@ pcall(function()
                 return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
         end
         local function isMove(i)
-                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement
+                return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType.MouseMovement
         end
 
         H.trackConn(icon.InputBegan:Connect(function(i)
@@ -2089,7 +2088,7 @@ pcall(function()
         }
 
         -- =========================================================
-        -- CUSTOM COMPACT CATCH BANNER (PENGGANTI SMALL NOTIFICATION)
+        -- CUSTOM COMPACT CATCH BANNER (INSTAN HILANG & LEBIH KE ATAS)
         -- =========================================================
         local CATCH_RARITY_RANK = {
                 common = 1,
@@ -2247,7 +2246,7 @@ pcall(function()
         local catchStackHolder = Instance.new("Frame")
         catchStackHolder.Name = "StackHolder"
         catchStackHolder.AnchorPoint = Vector2.new(0.5, 0)
-        catchStackHolder.Position = UDim2.new(0.5, 0, 0.36, 0)
+        catchStackHolder.Position = UDim2.new(0.5, 0, 0.11, 0)
         catchStackHolder.Size = UDim2.new(0, 290, 0, (CATCH_SLOT_HEIGHT + CATCH_SLOT_GAP) * CATCH_MAX_SLOTS + 12)
         catchStackHolder.BackgroundTransparency = 1
         catchStackHolder.Parent = customCatchGui
@@ -2267,13 +2266,9 @@ pcall(function()
         local function updateCatchBannerPositions()
                 for index, item in ipairs(activeCatchBanners) do
                         local targetY = (index - 1) * (CATCH_SLOT_HEIGHT + CATCH_SLOT_GAP)
-                        pcall(function()
-                                TweenService:Create(
-                                        item.frame,
-                                        TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                                        { Position = UDim2.new(0.5, 0, 0, targetY) }
-                                ):Play()
-                        end)
+                        if item and item.frame and item.frame.Parent then
+                                item.frame.Position = UDim2.new(0.5, 0, 0, targetY)
+                        end
                 end
         end
 
@@ -2285,27 +2280,7 @@ pcall(function()
                         end
                 end
                 if targetEntry and targetEntry.frame and targetEntry.frame.Parent then
-                        pcall(function()
-                                local fadeOut = TweenService:Create(
-                                        targetEntry.frame,
-                                        TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-                                        {
-                                                BackgroundTransparency = 1,
-                                                Position = targetEntry.frame.Position + UDim2.new(0, 0, 0, 6),
-                                        }
-                                )
-                                TweenService:Create(targetEntry.stroke, TweenInfo.new(0.2), { Transparency = 1 }):Play()
-                                TweenService:Create(targetEntry.label, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
-                                if targetEntry.iconImg then
-                                        TweenService:Create(targetEntry.iconImg, TweenInfo.new(0.2), { ImageTransparency = 1 }):Play()
-                                end
-                                fadeOut:Play()
-                                fadeOut.Completed:Connect(function()
-                                        if targetEntry.frame then
-                                                targetEntry.frame:Destroy()
-                                        end
-                                end)
-                        end)
+                        pcall(function() targetEntry.frame:Destroy() end)
                 end
                 updateCatchBannerPositions()
         end
@@ -2331,7 +2306,7 @@ pcall(function()
                 local pill = Instance.new("Frame")
                 pill.Name = "CatchPill"
                 pill.AnchorPoint = Vector2.new(0.5, 0)
-                pill.Position = UDim2.new(0.5, 0, 0, -10)
+                pill.Position = UDim2.new(0.5, 0, 0, 0)
                 pill.Size = UDim2.new(0, 190, 0, CATCH_SLOT_HEIGHT)
                 pill.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
                 pill.BackgroundTransparency = 0.25
@@ -2452,7 +2427,6 @@ pcall(function()
         local function hideSmallNotif()
                 local sn = PlayerGui:FindFirstChild("Small Notification")
                 if not sn then return end
-                -- Biarkan ScreenGui Enabled=true agar game tetap mengupdate ItemName, Rarity, & Vector icon
                 if sn:IsA("ScreenGui") and not sn.Enabled then
                         sn.Enabled = true
                 end
