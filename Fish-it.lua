@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer and (LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15))
@@ -324,12 +325,22 @@ H.TeleportEvents = {
         },
 }
 
+local MIN_FAST_DELAY = 0.000001
+local FIXED_STEP_WAIT = 0.01
+local FIXED_CATCH_ANIM_SPEED = 10
+local HIDDEN_FAST_CAST_DELAY = 0.001
+local HIDDEN_LOOP_DELAY = 0.001
+
 H.State = {
         AutoFish = false,
         FastReel = false,
-        StablePerfection = false,
-        FastCastDelay = 0.05,
-        FastCatchDelay = 0.12,
+        StablePerfection = true,
+        FpsBooster = false,
+        FullBright = false,
+        AnimStyle = "Catch Only",
+        FastCastDelay = HIDDEN_FAST_CAST_DELAY,
+        FastCatchDelay = MIN_FAST_DELAY,
+        LoopDelay = HIDDEN_LOOP_DELAY,
         AutoSell = false,
         AutoSellByCount = false,
         SellCountTarget = 50,
@@ -342,7 +353,6 @@ H.State = {
         AutoMutUnfav = false,
         CastDelay = 0.25,
         CatchDelay = 2.6,
-        LoopDelay = 0.03,
         SellInterval = 25,
         Angle = -1.233184814453125,
         GoodPower = 0.72,
@@ -1346,8 +1356,243 @@ pcall(function()
         end
 end)
 
+-- =========================================================
+-- [1 & 3] INSTANT FAST REEL + BACKGROUND CATCH ANIM (10x) & ROD HOLD
+-- =========================================================
 pcall(function()
         local State, R = H.State, H.Remotes
+
+        local cachedCatchAnim = nil
+        local cachedCatchTrack = nil
+        local cachedTrackChar = nil
+        local trackedRodJoints = {}
+
+        local function findCatchAnimation()
+                if cachedCatchAnim and cachedCatchAnim.Parent then return cachedCatchAnim end
+                local fallback = nil
+                for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+                        if inst:IsA("Animation") then
+                                local low = string.lower(inst.Name)
+                                if string.find(low, "fishcaught", 1, true) or string.find(low, "catch", 1, true) then
+                                        cachedCatchAnim = inst
+                                        return inst
+                                elseif not fallback and (string.find(low, "reelstart", 1, true) or string.find(low, "reel", 1, true)) then
+                                        fallback = inst
+                                end
+                        end
+                end
+                cachedCatchAnim = fallback
+                return fallback
+        end
+
+        local function isToolHoldTrackName(rawName)
+                local low = string.lower(tostring(rawName or ""))
+                return string.find(low, "toolnone", 1, true) ~= nil
+                        or string.find(low, "rodidle", 1, true) ~= nil
+                        or string.find(low, "hold", 1, true) ~= nil
+                        or string.find(low, "equip", 1, true) ~= nil
+        end
+
+        local function setCharacterAnimateEnabled(enabled)
+                pcall(function()
+                        local char = LocalPlayer and LocalPlayer.Character
+                        if not char then return end
+                        local animateScript = char:FindFirstChild("Animate")
+                        if animateScript and animateScript:IsA("LocalScript") then
+                                animateScript.Disabled = not enabled
+                        end
+                end)
+        end
+
+        local function refreshRodJointCache()
+                table.clear(trackedRodJoints)
+                local char = LocalPlayer and LocalPlayer.Character
+                if not char then return end
+                for _, obj in ipairs(char:GetDescendants()) do
+                        if obj:IsA("Motor6D") then
+                                local pName = string.lower(obj.Name)
+                                local part1Name = obj.Part1 and string.lower(obj.Part1.Name) or ""
+                                if string.find(pName, "rod", 1, true)
+                                        or string.find(pName, "handle", 1, true)
+                                        or string.find(pName, "reel", 1, true)
+                                        or string.find(pName, "bobber", 1, true)
+                                        or string.find(part1Name, "rod", 1, true)
+                                        or string.find(part1Name, "handle", 1, true) then
+                                        table.insert(trackedRodJoints, obj)
+                                end
+                        end
+                end
+        end
+
+        local function lockEquippedRodPose()
+                if not (isCurrentRun() and State.FastReel) then return end
+                if State.AnimStyle == "Normal" then return end
+                if #trackedRodJoints == 0 then
+                        refreshRodJointCache()
+                end
+                for i = #trackedRodJoints, 1, -1 do
+                        local joint = trackedRodJoints[i]
+                        if joint and joint.Parent then
+                                pcall(function() joint.Transform = CFrame.new() end)
+                        else
+                                table.remove(trackedRodJoints, i)
+                        end
+                end
+        end
+
+        local function getOrCreateCatchTrack(animator, char)
+                if not animator then return nil end
+                if cachedCatchTrack and cachedTrackChar == char and cachedCatchTrack.Parent then
+                        return cachedCatchTrack
+                end
+                local anim = findCatchAnimation()
+                if not anim then return nil end
+                local ok, tr = pcall(function()
+                        return animator:LoadAnimation(anim)
+                end)
+                if ok and tr then
+                        tr.Priority = Enum.AnimationPriority.Action4
+                        cachedCatchTrack = tr
+                        cachedTrackChar = char
+                        return tr
+                end
+                return nil
+        end
+
+        local function filterTrackByStyle(track)
+                if not (isCurrentRun() and track and State.FastReel) then return end
+                if track == cachedCatchTrack then return end
+
+                local okN, rawName = pcall(function() return tostring(track.Name) end)
+                if not okN then return end
+                local isHold = isToolHoldTrackName(rawName)
+
+                if State.AnimStyle == "No Anim" then
+                        if isHold then
+                                pcall(function()
+                                        track:AdjustSpeed(0)
+                                        track.TimePosition = 0
+                                        track:AdjustWeight(1, 0)
+                                end)
+                        else
+                                pcall(function() track:Stop(0.05) end)
+                        end
+                elseif State.AnimStyle == "Catch Only" then
+                        if isHold then
+                                pcall(function()
+                                        track:AdjustSpeed(0)
+                                        track.TimePosition = 0
+                                        track:AdjustWeight(1, 0)
+                                end)
+                        else
+                                pcall(function() track:Stop(0.05) end)
+                        end
+                elseif State.AnimStyle == "Normal" then
+                        pcall(function()
+                                track:AdjustSpeed(1.0)
+                                track:AdjustWeight(1, 0)
+                        end)
+                end
+        end
+
+        local function syncCharacterAnimationState()
+                local char = LocalPlayer and LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local animator = hum and hum:FindFirstChildOfClass("Animator")
+
+                if not State.FastReel or State.AnimStyle == "Normal" then
+                        setCharacterAnimateEnabled(true)
+                        if animator then
+                                pcall(function()
+                                        for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                                                if isToolHoldTrackName(tr.Name) then
+                                                        tr:AdjustSpeed(1.0)
+                                                end
+                                        end
+                                end)
+                        end
+                        return
+                end
+
+                setCharacterAnimateEnabled(false)
+                refreshRodJointCache()
+
+                if animator then
+                        pcall(function()
+                                for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                                        filterTrackByStyle(tr)
+                                end
+                        end)
+                end
+                lockEquippedRodPose()
+        end
+
+        local function triggerBackgroundCatchAnim()
+                if not State.FastReel or State.AnimStyle == "No Anim" then return end
+                pcall(function()
+                        local char = LocalPlayer and LocalPlayer.Character
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        local animator = hum and hum:FindFirstChildOfClass("Animator")
+                        if not animator then return end
+
+                        local track = getOrCreateCatchTrack(animator, char)
+                        if track then
+                                if track.IsPlaying then
+                                        track:AdjustSpeed(FIXED_CATCH_ANIM_SPEED)
+                                        track.TimePosition = 0
+                                else
+                                        track:Play(0.08, 1, FIXED_CATCH_ANIM_SPEED)
+                                end
+                        end
+                        lockEquippedRodPose()
+                end)
+        end
+
+        local function bindAnimator(animator)
+                if not animator then return end
+                H.trackConn(animator.AnimationPlayed:Connect(function(track)
+                        filterTrackByStyle(track)
+                end))
+        end
+
+        local function hookCharAnim(char)
+                cachedCatchTrack = nil
+                cachedTrackChar = char
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                        local anim = hum:FindFirstChildOfClass("Animator")
+                        if anim then bindAnimator(anim) end
+                        H.trackConn(hum.ChildAdded:Connect(function(ch)
+                                if ch:IsA("Animator") then bindAnimator(ch) end
+                        end))
+                end
+                if char then
+                        H.trackConn(char.ChildAdded:Connect(function(ch)
+                                if ch:IsA("Tool") or ch:IsA("Motor6D") then
+                                        refreshRodJointCache()
+                                        lockEquippedRodPose()
+                                end
+                        end))
+                end
+                task.defer(function()
+                        refreshRodJointCache()
+                        syncCharacterAnimationState()
+                end)
+        end
+
+        if LocalPlayer and LocalPlayer.Character then hookCharAnim(LocalPlayer.Character) end
+        if LocalPlayer then
+                H.trackConn(LocalPlayer.CharacterAdded:Connect(function(c)
+                        task.defer(function() hookCharAnim(c) end)
+                end))
+        end
+
+        table.insert(H.onShutdown, function()
+                cachedCatchTrack = nil
+                cachedTrackChar = nil
+                table.clear(trackedRodJoints)
+                setCharacterAnimateEnabled(true)
+        end)
 
         local function hasCharacterReady()
                 local char = LocalPlayer and LocalPlayer.Character
@@ -1360,18 +1605,16 @@ pcall(function()
                 local rem = R.Cancel
                 if not rem then return end
                 pcall(function()
-                        if rem:IsA("RemoteFunction") then rem:InvokeServer()
-                        elseif rem:IsA("RemoteEvent") then rem:FireServer() end
+                        if rem:IsA("RemoteFunction") then rem:InvokeServer(false)
+                        elseif rem:IsA("RemoteEvent") then rem:FireServer(false) end
                 end)
         end
 
         local function waitSession(duration, flagKey, sid)
-                if duration <= 0 then
-                        return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
-                end
-                local deadline = os.clock() + duration
+                local d = math.max(MIN_FAST_DELAY, tonumber(duration) or MIN_FAST_DELAY)
+                local deadline = os.clock() + d
                 while isCurrentRun() and State[flagKey] and (H.sessionId == sid) and os.clock() < deadline do
-                        task.wait()
+                        RunService.Heartbeat:Wait()
                 end
                 return isCurrentRun() and State[flagKey] and (H.sessionId == sid)
         end
@@ -1380,19 +1623,37 @@ pcall(function()
                 return State.Angle, (State.StablePerfection and State.PerfectPower or State.GoodPower)
         end
 
-        local function doCast(castAngle, castPower)
+        local function requestValidCharge()
+                if R.CastPulseRE and R.CastPulseRE:IsA("RemoteEvent") then
+                        pcall(function() R.CastPulseRE:FireServer(1) end)
+                end
+                if not (R.Charge and R.Charge:IsA("RemoteFunction")) then
+                        return false, nil
+                end
+                local ok, chargeSuccess, srvTime = pcall(function()
+                        return R.Charge:InvokeServer()
+                end)
+                if ok and chargeSuccess == true and type(srvTime) == "number" then
+                        return true, srvTime
+                end
+                return false, nil
+        end
+
+        local function doCast(castAngle, castPower, srvTs)
                 if not R.Minigame then return false end
                 local okCast, res = false, nil
+                local ts = srvTs or workspace:GetServerTimeNow()
                 if R.Minigame:IsA("RemoteFunction") then
                         okCast, res = pcall(function()
-                                return R.Minigame:InvokeServer(castAngle, castPower, workspace:GetServerTimeNow())
+                                return R.Minigame:InvokeServer(castAngle, castPower, ts)
                         end)
                 elseif R.Minigame:IsA("RemoteEvent") then
                         okCast = pcall(function()
-                                R.Minigame:FireServer(castAngle, castPower, workspace:GetServerTimeNow())
+                                R.Minigame:FireServer(castAngle, castPower, ts)
                         end)
+                        res = true
                 end
-                return okCast and res ~= false
+                return okCast and res == true
         end
 
         local function preCast()
@@ -1406,38 +1667,57 @@ pcall(function()
 
         local function triggerFastReelPulse(sid)
                 if not (R.Minigame and R.Catch) then State.Status = "Remote missing!" return end
-                if not hasCharacterReady() then State.Status = "Waiting character..." return end
+                if not hasCharacterReady() then State.Status = "Waiting char..." return end
 
                 local isPerfect = State.StablePerfection
-                local fCast = math.max(0.001, tonumber(State.FastCastDelay) or 0.05)
-                local fCatch = math.max(0.001, tonumber(State.FastCatchDelay) or 0.12)
+                local fCast = HIDDEN_FAST_CAST_DELAY
+                local fCatch = math.max(MIN_FAST_DELAY, tonumber(State.FastCatchDelay) or MIN_FAST_DELAY)
+                local lDelay = HIDDEN_LOOP_DELAY
                 local a, p = getCastParams()
 
-                preCast()
+                local okCharge, srvTs = requestValidCharge()
+                if not okCharge and isCurrentRun() and State.FastReel and (H.sessionId == sid) then
+                        task.wait(FIXED_STEP_WAIT)
+                        okCharge, srvTs = requestValidCharge()
+                end
+
+                if not (isCurrentRun() and State.FastReel and (H.sessionId == sid)) then return end
+                if not okCharge or not srvTs then
+                        State.Status = "Charge busy..."
+                        task.wait(FIXED_STEP_WAIT)
+                        return
+                end
+
                 if not waitSession(fCast, "FastReel", sid) then return end
 
-                if not doCast(a, p) then
+                lockEquippedRodPose()
+                if not doCast(a, p, srvTs) then
                         State.Status = "Cast skipped"
-                        if isPerfect then H.resetServerFishingState() end
+                        H.resetServerFishingState()
+                        task.wait(FIXED_STEP_WAIT)
                         return
                 end
 
                 if not waitSession(fCatch, "FastReel", sid) then return end
 
+                triggerBackgroundCatchAnim()
                 H.recentCatch = false
                 pcall(function() R.Catch:FireServer() end)
 
-                local deadline = os.clock() + (isPerfect and 0.18 or 0.08)
+                local deadline = os.clock() + 0.15
                 while isCurrentRun() and State.FastReel and (H.sessionId == sid) and not H.recentCatch and os.clock() < deadline do
-                        task.wait()
+                        RunService.Heartbeat:Wait()
                 end
 
                 if H.recentCatch then
                         State.CaughtCount = State.CaughtCount + 1
-                        State.Status = isPerfect and string.format("Perfect Caught! (%.3fs)", fCatch) or string.format("Good Caught! (%.3fs)", fCatch)
+                        State.Status = isPerfect and "Perfect ✓" or "Good ✓"
                 else
-                        State.Status = isPerfect and string.format("Perfect Reel (%.3fs)", fCatch) or string.format("Good Reel (%.3fs)", fCatch)
+                        State.Status = isPerfect and "Perfect ~" or "Good ~"
                 end
+
+                if not waitSession(lDelay, "FastReel", sid) then return end
+                task.wait(FIXED_STEP_WAIT)
         end
 
         local function doSingleFishCycle(sid)
@@ -1453,7 +1733,7 @@ pcall(function()
                 preCast()
                 if not waitSession(cDelay, "AutoFish", sid) then return end
 
-                if not doCast(a, p) then
+                if not doCast(a, p, workspace:GetServerTimeNow()) then
                         State.Status = "Cast failed / skipped"
                         if isPerfect then H.resetServerFishingState() end
                         return
@@ -1490,10 +1770,12 @@ pcall(function()
                         State.AutoFish = enabled
                         if enabled and State.FastReel then
                                 State.FastReel = false
+                                syncCharacterAnimationState()
                                 if H.ctrl.fastReel then H.ctrl.fastReel.SetState(false) end
                         end
                 elseif modeName == "FastReel" then
                         State.FastReel = enabled
+                        syncCharacterAnimationState()
                         if enabled and State.AutoFish then
                                 State.AutoFish = false
                                 if H.ctrl.autoFish then H.ctrl.autoFish.SetState(false) end
@@ -1516,7 +1798,7 @@ pcall(function()
                                         if State.AutoFish and sid == H.sessionId then
                                                 doSingleFishCycle(sid)
                                                 local minW = State.StablePerfection and 0.03 or 0.02
-                                                local w = math.max(minW, tonumber(State.LoopDelay) or 0)
+                                                local w = math.max(minW, tonumber(State.LoopDelay) or 0.03)
                                                 waitSession(w, "AutoFish", sid)
                                         end
                                 elseif State.FastReel then
@@ -1525,15 +1807,15 @@ pcall(function()
                                         if H.needsSessionReset then
                                                 H.needsSessionReset = false
                                                 H.resetServerFishingState()
-                                                task.wait(0.02)
+                                                task.wait(FIXED_STEP_WAIT)
                                         end
                                         if State.FastReel and sid == H.sessionId then
                                                 triggerFastReelPulse(sid)
-                                                waitSession(math.max(0.001, tonumber(State.LoopDelay) or 0.03), "FastReel", sid)
                                         end
                                 else
                                         if wasActive then
                                                 wasActive = false
+                                                syncCharacterAnimationState()
                                                 H.resetServerFishingState()
                                         end
                                         State.Status = "Idle"
@@ -1545,6 +1827,199 @@ pcall(function()
                                 task.wait(0.5)
                         end
                 end
+        end)
+end)
+
+-- =========================================================
+-- [2 & 4] FPS BOOSTER & FULL BRIGHT (SUPPORT TAB)
+-- =========================================================
+pcall(function()
+        local State = H.State
+        local savedPartData = {}
+        local savedEffects = {}
+        local savedLightingProps = nil
+
+        local function isOwnGui(inst)
+                if not PlayerGui or not inst then return false end
+                return inst:IsDescendantOf(PlayerGui)
+        end
+
+        local function simplifySingleForFps(inst)
+                if not isCurrentRun() or not State.FpsBooster or not inst or isOwnGui(inst) then return end
+
+                if inst:IsA("BasePart") then
+                        if savedPartData[inst] == nil then
+                                savedPartData[inst] = {
+                                        Material = inst.Material,
+                                        MaterialVariant = inst.MaterialVariant,
+                                        CastShadow = inst.CastShadow,
+                                }
+                        end
+                        pcall(function()
+                                if inst.Material ~= Enum.Material.Neon and inst.Material ~= Enum.Material.ForceField then
+                                        inst.Material = Enum.Material.SmoothPlastic
+                                end
+                                pcall(function() inst.MaterialVariant = "" end)
+                                inst.CastShadow = false
+                        end)
+                elseif inst:IsA("Decal") or inst:IsA("Texture") then
+                        if savedEffects[inst] == nil then
+                                savedEffects[inst] = inst.Transparency
+                        end
+                        pcall(function() inst.Transparency = 1 end)
+                elseif inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") then
+                        if savedEffects[inst] == nil then
+                                savedEffects[inst] = inst.Enabled
+                        end
+                        pcall(function() inst.Enabled = false end)
+                end
+        end
+
+        function H.syncFpsBooster(enabled)
+                State.FpsBooster = (enabled == true)
+                if State.FpsBooster then
+                        pcall(function()
+                                local gs = UserSettings():GetService("UserGameSettings")
+                                if gs then
+                                        pcall(function() gs.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
+                                end
+                        end)
+                        pcall(function()
+                                Lighting.GlobalShadows = false
+                                for _, eff in ipairs(Lighting:GetChildren()) do
+                                        if eff:IsA("PostEffect") or eff:IsA("Atmosphere") then
+                                                if savedEffects[eff] == nil then
+                                                        savedEffects[eff] = eff.Enabled
+                                                end
+                                                pcall(function() eff.Enabled = false end)
+                                        end
+                                end
+                        end)
+                        for _, inst in ipairs(workspace:GetDescendants()) do
+                                simplifySingleForFps(inst)
+                        end
+                else
+                        for part, prev in pairs(savedPartData) do
+                                if part and part.Parent and prev then
+                                        pcall(function()
+                                                part.Material = prev.Material
+                                                pcall(function() part.MaterialVariant = prev.MaterialVariant end)
+                                                part.CastShadow = prev.CastShadow
+                                        end)
+                                end
+                        end
+                        table.clear(savedPartData)
+
+                        for eff, prev in pairs(savedEffects) do
+                                if eff and eff.Parent then
+                                        pcall(function()
+                                                if typeof(prev) == "boolean" then
+                                                        eff.Enabled = prev
+                                                elseif type(prev) == "number" then
+                                                        eff.Transparency = prev
+                                                end
+                                        end)
+                                end
+                        end
+                        table.clear(savedEffects)
+
+                        pcall(function()
+                                if not State.FullBright then
+                                        Lighting.GlobalShadows = true
+                                end
+                                local gs = UserSettings():GetService("UserGameSettings")
+                                if gs then
+                                        pcall(function() gs.SavedQualityLevel = Enum.SavedQualitySetting.Automatic end)
+                                end
+                        end)
+                end
+        end
+
+        H.trackConn(workspace.DescendantAdded:Connect(function(inst)
+                if not isCurrentRun() or not State.FpsBooster then return end
+                task.defer(function()
+                        simplifySingleForFps(inst)
+                end)
+        end))
+
+        local function captureLightingProps()
+                if savedLightingProps then return end
+                local ok = pcall(function()
+                        savedLightingProps = {
+                                Brightness = Lighting.Brightness,
+                                Ambient = Lighting.Ambient,
+                                OutdoorAmbient = Lighting.OutdoorAmbient,
+                                ColorShift_Top = Lighting.ColorShift_Top,
+                                ColorShift_Bottom = Lighting.ColorShift_Bottom,
+                                FogStart = Lighting.FogStart,
+                                FogEnd = Lighting.FogEnd,
+                                ClockTime = Lighting.ClockTime,
+                                GlobalShadows = Lighting.GlobalShadows,
+                        }
+                end)
+                if not ok then savedLightingProps = nil end
+        end
+
+        local function restoreLightingProps()
+                if not savedLightingProps then return end
+                local props = savedLightingProps
+                savedLightingProps = nil
+                pcall(function()
+                        Lighting.Brightness = props.Brightness
+                        Lighting.Ambient = props.Ambient
+                        Lighting.OutdoorAmbient = props.OutdoorAmbient
+                        Lighting.ColorShift_Top = props.ColorShift_Top
+                        Lighting.ColorShift_Bottom = props.ColorShift_Bottom
+                        Lighting.FogStart = props.FogStart
+                        Lighting.FogEnd = props.FogEnd
+                        Lighting.ClockTime = props.ClockTime
+                        if not State.FpsBooster then
+                                Lighting.GlobalShadows = props.GlobalShadows
+                        end
+                end)
+        end
+
+        function H.syncFullBright(enabled)
+                State.FullBright = (enabled == true)
+                if State.FullBright then
+                        captureLightingProps()
+                        pcall(function()
+                                Lighting.Brightness = 3
+                                Lighting.Ambient = Color3.fromRGB(220, 220, 220)
+                                Lighting.OutdoorAmbient = Color3.fromRGB(220, 220, 220)
+                                Lighting.ColorShift_Top = Color3.fromRGB(255, 255, 255)
+                                Lighting.ColorShift_Bottom = Color3.fromRGB(255, 255, 255)
+                                Lighting.FogStart = 0
+                                Lighting.FogEnd = 1e6
+                                Lighting.ClockTime = 14
+                                Lighting.GlobalShadows = false
+                        end)
+                else
+                        restoreLightingProps()
+                end
+        end
+
+        H.trackConn(Lighting.Changed:Connect(function(prop)
+                if not isCurrentRun() or not State.FullBright then return end
+                if prop == "Brightness" or prop == "Ambient" or prop == "OutdoorAmbient" or prop == "FogStart" or prop == "FogEnd" or prop == "ClockTime" then
+                        task.defer(function()
+                                if isCurrentRun() and State.FullBright then
+                                        pcall(function()
+                                                Lighting.Brightness = 3
+                                                Lighting.Ambient = Color3.fromRGB(220, 220, 220)
+                                                Lighting.OutdoorAmbient = Color3.fromRGB(220, 220, 220)
+                                                Lighting.FogStart = 0
+                                                Lighting.FogEnd = 1e6
+                                                Lighting.ClockTime = 14
+                                        end)
+                                end
+                        end)
+                end
+        end))
+
+        table.insert(H.onShutdown, function()
+                if State.FullBright then H.syncFullBright(false) end
+                if State.FpsBooster then H.syncFpsBooster(false) end
         end)
 end)
 
@@ -2786,14 +3261,12 @@ pcall(function()
                 return 73
         end)
 
-        H.addCard("main", "Instant Fast Reel", "fast reel cast catch talon delay", false, function(body)
+        H.addCard("main", "Instant Fast Reel", "fast reel catch delay", false, function(body)
                 H.ctrl.fastReel = UI.toggle(body, "Fast Reel", 0, State.FastReel, function(v)
                         H.setFishingMode("FastReel", v)
                 end)
-                UI.input(body, "Fast Cast (s)", State.FastCastDelay, 26, 0.001, 5, false, function(v) State.FastCastDelay = v end, 3)
-                UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 49, 0.001, 15, false, function(v) State.FastCatchDelay = v end, 3)
-                UI.input(body, "Talon Delay (s)", State.LoopDelay, 72, 0.001, 10, false, function(v) State.LoopDelay = v end, 3)
-                return 96
+                UI.input(body, "Fast Catch (s)", State.FastCatchDelay, 26, MIN_FAST_DELAY, 15, false, function(v) State.FastCatchDelay = v end, 6)
+                return 49
         end)
 
         H.addCard("main", "Stable Result Good/Perfection", "mode good perfect", false, function(body)
@@ -3017,7 +3490,7 @@ end)
 
 pcall(function()
         H.addCard("support", "Support Features",
-                "hide catch notif skip cutscane cutscene legend mitos secret forgotten hide fishing anim show ping fps anti afk", true,
+                "hide catch notif skip cutscane cutscene legend mitos secret forgotten hide fishing anim show ping fps anti afk fps booster full bright", true,
                 function(body)
                         UI.toggle(body, "Hide Catch Notif", 0, State.RemoveObtainedNotif, function(v)
                                 H.syncRemoveNotif(v)
@@ -3040,7 +3513,15 @@ pcall(function()
                                 State.Status = v and "Anti AFK: ON" or "Anti AFK: OFF"
                         end)
                         UI.input(body, "AFK Interval (s)", State.AntiAfkInterval, 125, 10, 600, false, function(v) State.AntiAfkInterval = v end)
-                        return 148
+                        UI.toggle(body, "FPS BOOSTER", 149, State.FpsBooster, function(v)
+                                H.syncFpsBooster(v)
+                                State.Status = v and "FPS BOOSTER: ON" or "FPS BOOSTER: OFF"
+                        end)
+                        UI.toggle(body, "Full Bright", 174, State.FullBright, function(v)
+                                H.syncFullBright(v)
+                                State.Status = v and "Full Bright: ON" or "Full Bright: OFF"
+                        end)
+                        return 198
                 end)
 end)
 
